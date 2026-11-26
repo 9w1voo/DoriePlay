@@ -218,7 +218,9 @@ def _request(method, path, params=None, body=None, retry_auth=True):
     url = path if path.startswith('http') else API + path
     target = urlparse(url)
     host = target.hostname or ''
-    if target.scheme != 'https' or not (host == 'soundcloud.com' or host.endswith('.soundcloud.com')):
+    # "\" and blanks are refused: urllib (this check) and urllib3 (the sender) read such hosts differently
+    if re.search(r'[\\\s]', url) or target.scheme != 'https' \
+            or not (host == 'soundcloud.com' or host.endswith('.soundcloud.com')):
         # Links from API answers (next page, redirect) are followed with the token: only to SoundCloud itself.
         raise RuntimeError(f'SoundCloud answered with a link to an unexpected address: {url[:100]}')
     waits = 0
