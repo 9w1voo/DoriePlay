@@ -47,6 +47,8 @@ ALL_ACCESS = 'playable,preview,blocked'
 API_BUSY_TEXT = ('SoundCloud is busy for everyone using Dorie Play right now. '
                  'Try again in about an hour; the search continues where it stopped.')
 PRIVATE_TEXT = 'Dorie Play can read private SoundCloud playlists only from your own account.'
+SYSTEM_TEXT = ('SoundCloud does not let apps read its own mixes (like Weekly or New for you). '
+               'Add the songs to a playlist of your own and use that link.')
 _token = None
 _me_urn = None
 
@@ -273,6 +275,8 @@ def _playlist(url):
     if found.get('kind') not in ('playlist', 'system-playlist'):
         raise ValueError(f"This SoundCloud link is a {found.get('kind', 'unknown item')}, not a playlist. "
                          'Use a link to a playlist (soundcloud.com/<user>/sets/<name>).')
+    if found.get('kind') == 'system-playlist':   # their /tracks answers 404 (gate S, 26 Nov 2026)
+        raise ValueError(SYSTEM_TEXT)
     return _own_or_shared(found)
 
 

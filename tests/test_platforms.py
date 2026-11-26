@@ -663,6 +663,19 @@ class SoundCloud(PlatformCase):
             self.assertEqual(str(caught.exception), soundcloud.API_BUSY_TEXT)
             self.assertEqual(self.slept, slept)
 
+    def test_soundcloud_mixes_are_refused_with_their_own_reason(self):
+        # gate S, 26 Nov 2026: "New for you" / "Weekly" resolve to a system-playlist without owner or
+        # sharing, and their /tracks answer 404 — the private-playlist text was misleading
+        def api(method, path, params=None, body=None, retry_auth=True):
+            if path == '/resolve':
+                return {'kind': 'system-playlist', 'urn': 'soundcloud:system-playlists:weekly:1'}
+            raise AssertionError(f'unexpected call {path}')
+
+        self.use(api)
+        with self.assertRaises(ValueError) as caught:
+            soundcloud.read_playlist('https://soundcloud.com/discover/sets/weekly::someone')
+        self.assertEqual(str(caught.exception), soundcloud.SYSTEM_TEXT)
+
     def test_private_playlists_only_from_your_own_account(self):
         asked = []
         calls = {'me': 0}
