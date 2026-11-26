@@ -640,7 +640,8 @@ class SoundCloud(PlatformCase):
     def test_the_token_is_never_sent_outside_soundcloud(self):
         # urllib reads the host after "\" + "@" as SoundCloud's, while requests (urllib3) connects to evil.example
         for url in ('https://evil.example/x', 'http://api.soundcloud.com/x', 'https://soundcloud.com.evil.example/',
-                    'https://evil.example\\@api.soundcloud.com/x', 'https://evil.example\\.api.soundcloud.com/x'):
+                    'https://evil.example\\@api.soundcloud.com/x', 'https://evil.example\\.api.soundcloud.com/x',
+                    'https://api.soundcloud.com/x y'):
             with self.assertRaisesRegex(RuntimeError, 'unexpected address'):
                 soundcloud._request('GET', url)
 
