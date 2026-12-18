@@ -70,7 +70,7 @@ function toast(text, bad) {
 }
 
 const clock = seconds => `${Math.floor(seconds / 60)}:${String(Math.round(seconds % 60)).padStart(2, '0')}`;
-const label = name => name === 'text' ? t('songList') : name === 'deezer' ? 'Deezer'   // source only, not in platforms
+const label = name => name === 'text' ? t('songList') : name === 'files' ? t('myFiles') : name === 'deezer' ? 'Deezer'   // source only, not in platforms
   : (S.state.platforms.find(p => p.name === name) || { label: name }).label;
 function songs(count) {   // "1 song", "3 пісні", "5 песен": each language has its own plural rules
   const forms = window.I18N[lang].songs;
@@ -266,9 +266,9 @@ function home() {
     // One big tile per service, by its mark (serviceMark). The source service is crossed out as text:
     // a faded logo would alter the mark.
     targets.replaceChildren(...S.state.platforms.map(p => el('button', {
-      class: 'tile', type: 'button', disabled: p.name === source, 'aria-label': p.label,
+      class: 'tile', type: 'button', disabled: p.name === source, 'aria-label': label(p.name),
       'aria-pressed': String(p.name === S.target), onclick() { S.target = p.name; drawTargets(); },
-    }, p.name === source ? el('span', { class: 'svc-name', text: p.label }) : serviceMark(p))));
+    }, p.name === source ? el('span', { class: 'svc-name', text: label(p.name) }) : serviceMark(p))));
     const text = input.value.trim(), button = t('findSongs');
     if (text) store.set('greeted', '1');   // the greeting is for the very first visit only
     const how = el('button', { class: 'link', type: 'button', text: t('tipHow'), 'aria-expanded': String(!!S.how), onclick() {
@@ -366,7 +366,7 @@ const soundcloudMark = link => {
 // A service in the big tiles and the Services list. YouTube's rules allow its logo only at 100 px or more
 // and forbid copying its lettering, so it is its name in our own font.
 const serviceMark = p => p.name === 'spotify' ? spotifyMark() : p.name === 'soundcloud' ? soundcloudMark(false)
-  : el('span', { class: 'svc-name', text: p.label });
+  : el('span', { class: 'svc-name', text: label(p.name) });
 const service = name => name === 'spotify' ? spotifyMark() : label(name);
 const redrawHome = () => document.getElementById('view').replaceChildren(home());
 const GUIDE = 'https://github.com/9w1voo/DoriePlay#connecting-the-services';
@@ -403,7 +403,7 @@ function setupPanel(p) {
 function connectionsSection() {
   const left = S.state.youtube_searches_left;
   return el('section', { class: 'block' }, el('h2', { text: t('services') }),
-    el('div', { class: 'conn-list' }, S.state.platforms.map(p => el('div', { class: 'conn' },
+    el('div', { class: 'conn-list' }, S.state.platforms.filter(p => p.name !== 'files').map(p => el('div', { class: 'conn' },
       el('span', { class: 'conn-name' }, serviceMark(p)),
       p.no_key ? el('span', { class: 'dot on', text: t('keyNotNeeded') })
         : el('span', { class: 'dot ' + (p.key ? 'on' : 'off'), text: p.key ? t('keyYes') : t('keyNo') }),
@@ -499,18 +499,23 @@ function jobCard(job) {
 // Spotify ignores "public: false" from apps and opens any playlist by its link (tested 14 Nov 2026).
 const spotifyNote = () => S.plan.to === 'spotify' && tip('think', t('tipSpotify'), t('spotifyPublic'));
 // The transfer button's name; the mascot's "press …" quotes the same text.
-const applyLabel = () => S.plan.applied ? t('addNew') : S.plan.to === 'spotify' ? t('createPlaylist') : t('createPrivate');
+const applyLabel = () => S.plan.applied ? t('addNew') : ['spotify', 'files'].includes(S.plan.to) ? t('createPlaylist') : t('createPrivate');
+
+// A playlist of the user's own files is a place in this page.
+const ownPlaylist = url => /^#\/music\/list\/\w+$/.test(url || '') && url;
 
 function resultCard(job) {
   const result = job.result;
   const link = safeLink(result.url);
+  const own = ownPlaylist(result.url);
   return el('div', { class: 'card done' },
     el('h2', { text: t('done') }),
     el('p', { text: t('addedLine', result) }),
     !result.skipped.length && tip('celebrate', t('tipDone')),
     // one mascot per screen: the Spotify heads-up was the mascot's in the dialog, here it is the grey line
     S.plan.to === 'spotify' && el('p', { class: 'hint', text: t('spotifyPublic') }),
-    link ? el('a', { class: 'btn primary', href: link, target: '_blank', rel: 'noopener noreferrer', text: t('openPlaylist') })
+    own ? el('button', { class: 'btn primary', type: 'button', text: t('openInMusic'), onclick() { location.hash = own; } })
+      : link ? el('a', { class: 'btn primary', href: link, target: '_blank', rel: 'noopener noreferrer', text: t('openPlaylist') })
          : S.state.demo && el('p', { class: 'hint', text: t('demoNoPlaylist') }),
     result.skipped.length > 0 && el('div', { class: 'skipped' },
       el('h3', { text: t('couldNotAdd', { count: result.skipped.length }) }),
@@ -572,6 +577,7 @@ function candidateRow(index, track, candidate) {
   const key = index + '/' + candidate.id;
   const slot = el('div', { class: 'player ' + platform });
   if (S.playing.get(index) === candidate.id && frameUrl) {
+    window.Player.pause();   // never two songs at once
     slot.append(el('iframe', { src: frameUrl, title: t('player'), loading: 'lazy', allow: 'encrypted-media',
       // YouTube refuses to play (error 153) without a referrer; only our origin is sent, never the path.
       referrerpolicy: 'strict-origin-when-cross-origin', sandbox: 'allow-scripts allow-same-origin allow-presentation' }));
@@ -586,6 +592,8 @@ function candidateRow(index, track, candidate) {
         (candidate.source === 'discogs' ? ` · ${t('fromDiscogs')}` : '') +
         (platform === 'soundcloud' && candidate.uploader ? ` · ${t('scUploader', { name: candidate.uploader })}` : '') })),
     el('span', { class: 'cand-actions' },
+      platform === 'files' && el('button', { class: 'btn ghost', type: 'button', text: t('listen'),
+        onclick: () => window.Player.play([candidate.id], 0) }),
       frameUrl && el('button', { class: 'btn ghost', type: 'button', text: S.playing.get(index) === candidate.id ? t('hide') : t('listen'),
         onclick() { S.playing.get(index) === candidate.id ? S.playing.delete(index) : S.playing.set(index, candidate.id); drawPlan(); } }),
       link && el('a', { class: 'btn ghost', href: link, target: '_blank', rel: 'noopener noreferrer',
@@ -593,6 +601,30 @@ function candidateRow(index, track, candidate) {
       chosen ? el('span', { class: 'picked', text: t('chosen') })
              : el('button', { class: 'btn small', type: 'button', text: t('takeThis'), onclick: () => decide(index, true, candidate.id) })),
     slot);
+}
+
+/* A song that is not among the user's files: hear it in its own service's player, or find the file to buy. */
+function notInFiles(track, index) {
+  const frameUrl = playerUrl(S.plan.from, { id: track.source_id });
+  const words = encodeURIComponent([...(track.artists || []), track.title].filter(Boolean).join(' '));
+  const shown = S.playing.get(index) === 'source';
+  if (shown) window.Player.pause();
+  return el('div', { class: 'not-in-files' },
+    el('p', { class: 'hint', text: t('notInFiles') }),
+    el('div', { class: 'cand-actions' },
+      frameUrl && el('button', { class: 'btn ghost', type: 'button', text: shown ? t('hide') : t('listen'),
+        onclick() { shown ? S.playing.delete(index) : S.playing.set(index, 'source'); drawPlan(); } }),
+      track.title && el('a', { class: 'btn ghost', href: 'https://bandcamp.com/search?item_type=t&q=' + words, target: '_blank',
+        rel: 'noopener noreferrer', text: t('findBandcamp') }),
+      track.title && el('a', { class: 'btn ghost', href: 'https://www.youtube.com/results?search_query=' + words, target: '_blank',
+        rel: 'noopener noreferrer', text: t('findYoutube') })),
+    shown && el('div', { class: 'player ' + S.plan.from }, el('iframe', { src: frameUrl, title: t('player'), allow: 'encrypted-media',
+      referrerpolicy: 'strict-origin-when-cross-origin', sandbox: 'allow-scripts allow-same-origin allow-presentation' })));
+}
+
+async function searchAgain() {
+  try { S.state.job = await api(`plans/${S.plan.name}/again`, {}); S.plan = null; drawPlan(); poll(); }
+  catch (error) { toast(error.message, true); }
 }
 
 function trackRow(track, index) {
@@ -622,6 +654,7 @@ function trackRow(track, index) {
       rel: 'noopener noreferrer', text: t('openSc') })),
     (track.candidates || []).length
       ? el('ul', {}, track.candidates.map(candidate => candidateRow(index, track, candidate)))
+      : S.plan.to === 'files' ? notInFiles(track, index)
       : el('p', { class: 'hint', text: S.plan.cleared && S.plan.to === 'soundcloud' ? t('scCleared') : t('searchEmpty') }),
     el('div', { class: 'cands-foot' },
       status !== 'skip' && status !== 'none' && el('button', { class: 'btn ghost', type: 'button', text: t('dontTransfer'),
@@ -645,8 +678,9 @@ function confirmApply(count, ask) {
   const dialog = document.getElementById('confirm');
   dialog.replaceChildren(...[   // replaceChildren would show a false child as the word "false"
     el('h2', { text: S.plan.applied ? t('addQ') : t('createQ') }),
-    el('p', { text: S.plan.applied ? t('addBody', { to: label(S.plan.to), title: S.plan.title, count })
+    el('p', { text: S.plan.applied ? (S.plan.to === 'files' ? t('addBodyFiles') : t('addBody', { to: label(S.plan.to), title: S.plan.title, count }))
       : S.plan.to === 'spotify' ? t('createBodySpotify', { title: S.plan.title, count })
+      : S.plan.to === 'files' ? t('createBodyFiles', { title: S.plan.title, count })
       : t('createBody', { to: label(S.plan.to), title: S.plan.title, count }) }),
     ask > 0 && !S.plan.cleared && (S.plan.from === 'soundcloud' || S.plan.to === 'soundcloud')
       // to SoundCloud the undecided lose their candidates; from SoundCloud they keep them but lose their names
@@ -714,8 +748,12 @@ function drawPlan() {
     el('div', { class: 'rows' }, rows.length ? rows
       : el('p', { class: 'empty-list', text: S.filter === 'ask' ? t('emptyAsk') : t('emptyOther') })),
     videoIds.length > 0 && musicCard(videoIds, gone),
+    S.plan.to === 'files' && !S.plan.cleared && counts.none + counts.ask > 0 && el('p', { class: 'hint' }, t('againHint'), ' ',
+      el('button', { class: 'link', type: 'button', text: t('again'), onclick: searchAgain })),
     el('div', { class: 'apply-bar' },
-      el('span', { text: going ? t('barGoing', { to: label(S.plan.to), songs: songs(going) }) : t('barNone') }),
+      el('span', { text: going ? (S.plan.to === 'files' ? t('barGoingFiles', { songs: songs(going) }) : t('barGoing', { to: label(S.plan.to), songs: songs(going) })) : t('barNone') }),
+      S.plan.applied && ownPlaylist(S.plan.target_url) && el('button', { class: 'btn ghost', type: 'button', text: t('openInMusic'),
+        onclick() { location.hash = ownPlaylist(S.plan.target_url); } }),
       S.plan.applied && safeLink(S.plan.target_url) && el('a', { class: 'btn ghost', href: safeLink(S.plan.target_url),
         target: '_blank', rel: 'noopener noreferrer', text: t('playlistLink') }),
       el('button', { class: 'btn primary', type: 'button', disabled: !going,
@@ -740,10 +778,10 @@ function poll() {
       S.state.job = (await api('job')).job;
       const job = S.state.job;
       if (job && job.plan !== before && location.hash === '#/plan/' + before) location.hash = '#/plan/' + job.plan;
-      if (location.hash.startsWith('#/plan/')) {
+      if (job && location.hash === '#/plan/' + job.plan) {   // another task (copying to a player) must not redraw a plan under review
         // While the same sign-in link waits nothing else changes; a redraw would drop the field's focus.
-        if (job && job.state !== 'running') await loadPlan(location.hash.slice(7)); else if (!signinShown(job)) drawPlan();
-      }
+        if (job.state !== 'running') await loadPlan(location.hash.slice(7)); else if (!signinShown(job)) drawPlan();
+      } else if (location.hash.startsWith('#/music')) await window.Player.job();
     } catch { /* the program was stopped; the next tick tries again */ }
     poll();
   }, 500);
@@ -754,11 +792,15 @@ async function route() {
   try { S.state = await api('state'); }
   catch (error) { document.getElementById('view').replaceChildren(el('p', { class: 'hint', text: error.message })); return; }
   document.getElementById('version').textContent = S.state.version || '';
+  window.Player.redraw();
   if (location.hash.startsWith('#/plan/')) {
     const name = location.hash.slice(7);
     if (!S.plan || S.plan.name !== name) { S.plan = null; S.filter = null; S.open.clear(); S.playing.clear(); }
     drawPlan();
     if (!(S.state.job && S.state.job.plan === name && S.state.job.state === 'running')) await loadPlan(name);
+  } else if (location.hash.startsWith('#/music')) {
+    S.plan = null;
+    await window.Player.open();
   } else {
     S.plan = null;
     document.getElementById('view').replaceChildren(home());

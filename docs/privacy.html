@@ -34,7 +34,10 @@
         They stay until you delete them.</li>
       <li><b>Search answers</b> in <code>.search-cache.json</code>, so that the same songs are not searched twice.
         Answers older than 30 days are not used again and are removed the next time the program searches.</li>
-      <li>In your browser, the page remembers only your chosen language and look (light or dark).</li>
+      <li>If you use Music: the folders you chose, your own playlists, and a list of the songs in those folders
+        (title, artist, album, length and where the file is). Your music files are only read, and never sent anywhere.</li>
+      <li>In your browser, the page remembers only your chosen language and look (light or dark), and for Music the
+        volume, the equalizer and the queue.</li>
     </ul>
 
     <h2>What is sent, and to whom</h2>
@@ -49,6 +52,9 @@
         requests per address in memory only, and forgets the counts every hour. The videos it suggests are then checked with YouTube to see
         that they still play;</li>
       <li>to the Dorie Play sign-in server for SoundCloud (base.dorieplay.com), when you sign in to SoundCloud and about once an hour while you use it: the one-time sign-in code, or the token that renews your sign-in. The server adds Dorie Play’s SoundCloud app key, passes the request to SoundCloud and returns SoundCloud’s answer to your computer. These tokens give access to your SoundCloud account and may contain account details. The server keeps no logs and stores nothing; to limit how often one internet address may ask, it counts requests per address in memory only, and forgets the counts every hour. Everything else goes from your computer to SoundCloud directly;</li>
+      <li>only if you switch on “Look for lyrics online” in the player (it is off by default): the title, artist and
+        length of the song that is playing, sent to lrclib.net, an independent open lyrics database. The lyrics are kept
+        only until you close the program;</li>
       <li>creating a playlist and adding the songs you approved, when you confirm the transfer. On YouTube and
         SoundCloud the playlist is private. Spotify makes playlists created by apps public: anyone with the link
         can open it, and it shows your Spotify profile name. You can make it private in the Spotify app.</li>

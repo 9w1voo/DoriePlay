@@ -10,10 +10,11 @@
   MAX_PLAYLIST_TRACKS  optional: playlist size limit, checked before a playlist is created
 Adding a platform = adding a module here and to PLATFORMS. Source-only modules (text, deezer) are not in
 PLATFORMS: they only need NAME, LABEL, owns, read_playlist and playlist_key, and detect() knows them.
+files (the user's own music files) is a target only: it owns no links.
 """
-from . import deezer, soundcloud, spotify, text, youtube
+from . import deezer, files, soundcloud, spotify, text, youtube
 
-PLATFORMS = {module.NAME: module for module in (spotify, youtube, soundcloud)}
+PLATFORMS = {module.NAME: module for module in (spotify, youtube, soundcloud, files)}
 
 
 def get(name):

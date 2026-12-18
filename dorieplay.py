@@ -9,6 +9,7 @@ import hashlib
 import json
 import os
 import re
+import threading
 import time
 from pathlib import Path
 
@@ -21,6 +22,7 @@ CACHE = paths.data_folder() / '.search-cache.json'
 SETTINGS = paths.data_folder() / 'settings.json'   # the page's switches, e.g. {"songbase": false}
 CACHE_DAYS = 30   # YouTube's API policy: stored API data is refreshed or deleted within 30 days
 KEEP = 10         # candidates kept per song in the plan (best first)
+_settings_lock = threading.Lock()
 SONGBASE = 'https://base.dorieplay.com'   # the song base everyone uses unless switched off
 
 
@@ -41,9 +43,10 @@ def settings():
 
 
 def save_settings(changes):
-    merged = {**settings(), **changes}
-    save(SETTINGS, merged)
-    return merged
+    with _settings_lock:   # two switches pressed together: neither may undo the other
+        merged = {**settings(), **changes}
+        save(SETTINGS, merged)
+        return merged
 
 
 def songbase_url():
@@ -170,7 +173,7 @@ def cached_search(target, track, use_cache=True):
     a re-run after a scoring change) does not spend the daily YouTube searches a second time.
     SoundCloud answers are never kept (its terms allow session caching only)."""
     cache = read_cache()
-    if target.NAME == 'soundcloud':
+    if target.NAME in ('soundcloud', 'files'):   # the user's own files are searched here and change every day
         return target.search(track)
     key = cache_key(target.NAME, track)
     if use_cache and key in cache:
@@ -247,6 +250,20 @@ def make_plan(args, progress=None):
     approved = sum(t['approved'] for t in plan['tracks'])
     print(f'Plan saved: {args.plan}. {approved} of {len(plan["tracks"])} approved automatically.\n'
           f'Check the rest with: python dorieplay.py review --plan {args.plan}')
+
+
+def search_again(path, progress=None):
+    """Search once more for the songs nobody decided about (the user's own files: new ones may be there now)."""
+    plan = load(path)
+    target = platforms.get(plan['to'])
+    left = [track for track in plan['tracks'] if not track.get('approved') and not track.get('decided')]
+    for number, track in enumerate(left, 1):
+        candidates = rank(track, cached_search(target, track))[:KEEP]
+        track.update(candidates=candidates, approved=is_confident(candidates),
+                     match_id=candidates[0]['id'] if candidates else None)
+        if progress:
+            progress(number, len(left))
+    save(path, plan)
 
 
 def review_plan(args):

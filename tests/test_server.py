@@ -23,6 +23,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import demo  # noqa: E402
 import dorieplay  # noqa: E402
+import library  # noqa: E402
 import platforms  # noqa: E402
 import server  # noqa: E402
 import songbase  # noqa: E402
@@ -135,6 +136,15 @@ class Security(ServerCase):
                 with urllib.request.urlopen(f'http://127.0.0.1:{self.port}/x.png', timeout=10) as response:
                     self.assertEqual(response.read(), b'x__TOKEN__y')
                     self.assertNotIn('charset', response.headers['Content-Type'])
+
+    def test_the_pixel_font_is_served_as_bytes(self):
+        for name in ('pixelify-latin.woff2', 'pixelify-cyrillic.woff2'):
+            self.assertEqual(server.STATIC['/' + name], (name, 'font/woff2'))
+            with urllib.request.urlopen(f'http://127.0.0.1:{self.port}/{name}', timeout=10) as response:
+                self.assertEqual(response.read(), (server.WEB / name).read_bytes(), name)
+                self.assertEqual(response.headers['Content-Type'], 'font/woff2')
+        css = (server.WEB / 'app.css').read_text(encoding='utf-8')
+        self.assertEqual(sorted(re.findall(r'url\(/?([\w.-]+\.woff2)\)', css)), ['pixelify-cyrillic.woff2', 'pixelify-latin.woff2'])
 
     def test_other_host_names_are_refused(self):
         self.assertEqual(self.call('/api/state', host='evil.example')[0], 403)
@@ -381,6 +391,7 @@ class DemoApp(unittest.TestCase):
         with mock.patch.object(songbase.urllib.request, 'urlopen') as ask:
             app = server.make_app(True)
             self.addCleanup(shutil.rmtree, app.plans.parent, True)
+            self.addCleanup(setattr, library, '_library', None)
             self.assertEqual(os.environ['DORIEPLAY_SONGBASE'], '')
             self.assertEqual(dorieplay.songbase_url(), '')
             platforms.PLATFORMS.update(demo.platforms_for_demo(delay=0))
