@@ -6,11 +6,13 @@
 It listens on 127.0.0.1 only. Plans live in the plans/ folder in the data folder (paths.py).
 """
 import argparse
+import atexit
 import contextlib
 import json
 import os
 import re
 import secrets
+import shutil
 import sys
 import tempfile
 import threading
@@ -22,6 +24,8 @@ from pathlib import Path
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import dorieplay
+import library
+import musicapi
 import paths
 import platforms
 import version
@@ -32,6 +36,10 @@ PLANS = paths.data_folder() / 'plans'
 STATIC = {'/': ('index.html', 'text/html'), '/app.css': ('app.css', 'text/css'),
           '/app.js': ('app.js', 'text/javascript'), '/i18n.js': ('i18n.js', 'text/javascript'),
           '/mascot.js': ('mascot.js', 'text/javascript'),
+          '/player.js': ('player.js', 'text/javascript'), '/player.css': ('player.css', 'text/css'),
+          # the pixel font of the start heading (OFL, web/pixelify-OFL.txt)
+          '/pixelify-latin.woff2': ('pixelify-latin.woff2', 'font/woff2'),
+          '/pixelify-cyrillic.woff2': ('pixelify-cyrillic.woff2', 'font/woff2'),
           '/logo.svg': ('logo.svg', 'image/svg+xml'), '/soundcloud-white.png': ('soundcloud-white.png', 'image/png'),
           '/soundcloud-black.png': ('soundcloud-black.png', 'image/png'),
           '/spotify-white.svg': ('spotify-white.svg', 'image/svg+xml'),
@@ -44,7 +52,7 @@ YOUTUBE_SEARCHES_PER_DAY = 100
 SECURITY_HEADERS = {
     'Content-Security-Policy': "default-src 'self'; frame-src https://www.youtube-nocookie.com "
                                "https://open.spotify.com https://w.soundcloud.com; object-src 'none'; "
-                               "base-uri 'none'; form-action 'none'",
+                               "base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
     'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'Cache-Control': 'no-store'}
 
 
@@ -111,6 +119,7 @@ class App:
         self.lock = threading.RLock()
         self.job = None
         self.update = None   # {'version'} when a newer release is out (version.check)
+        self.music = musicapi.Music(self)
 
     # --- plans ---------------------------------------------------------------------------------
 
@@ -146,7 +155,8 @@ class App:
         if not self.demo:
             if self.busy():
                 raise ApiError(409, 'Wait until the search or transfer has finished.')
-            self.plans, self.demo = use_demo(), True
+            self.plans, self.music.demo_player = use_demo()
+            self.demo, self.job = True, None   # a finished real task does not belong to the demo
         return self.state()
 
     def busy(self, name=None):
@@ -183,7 +193,8 @@ class App:
             return {'key': True, 'no_key': no_key, 'signed_in': True}
         key = True if no_key else bool(platform.client_id() if platform.NAME == 'spotify'
                                        else platform.CLIENT_FILE.exists())
-        return {'key': key, 'no_key': no_key, 'signed_in': platform.TOKEN_FILE.exists()}
+        token = getattr(platform, 'TOKEN_FILE', None)   # the user's own files have no sign-in
+        return {'key': key, 'no_key': no_key, 'signed_in': token is None or token.exists()}
 
     def save_key(self, name, value, replace=False):
         """The set-up page: check that a pasted key has the right shape and save it in the data folder,
@@ -342,6 +353,22 @@ class App:
                 dorieplay.save(path, saved)
             return self.run('apply', name, work)
 
+    def start_again(self, name):
+        """After new files were added: look again for the songs that were not found. Only for the user's own
+        files; on a service it would spend the daily searches on the same answers."""
+        with self.lock:
+            if self.busy():
+                raise ApiError(409, 'Another task is still running.')
+            plan = self.load(name)
+            if plan.get('to') != 'files' or plan.get('soundcloud_cleared'):
+                raise ApiError(400, 'Only a plan to your own files can be searched again.')
+
+            def work(job):
+                def progress(done, total):
+                    job['done'], job['total'] = done, total
+                dorieplay.search_again(self.path(name), progress)
+            return self.run('plan', name, work)
+
     def start_check(self, name):
         """Before an export to YouTube Music: ask YouTube which chosen videos are gone (1 quota unit
         per 50). The answer lives only in the job, never in the plan file (YouTube's rules on API data)."""
@@ -370,7 +397,9 @@ class App:
 
     def run(self, kind, name, work):
         job = self.job = {'kind': kind, 'plan': name, 'state': 'running', 'done': 0, 'total': 0,
-                          'lines': [], 'error': '', 'result': None, 'signin': None, 'quota': False}
+                          'lines': [], 'error': '', 'result': None, 'signin': None, 'quota': False,
+                          'started': time.time()}
+        begun = dict(job)   # quick work may end before the answer leaves: the page must first see it running
 
         def target():
             try:
@@ -382,7 +411,7 @@ class App:
                 job['quota'] = str(error) == youtube.QUOTA_MESSAGE
                 job['error'], job['state'] = f'{error}', 'error'
         threading.Thread(target=target, daemon=True).start()
-        return job
+        return begun
 
 
 def make_handler(app, port):
@@ -394,7 +423,7 @@ def make_handler(app, port):
         def reply(self, status, body, kind='application/json'):
             data = body if isinstance(body, bytes) else json.dumps(body, ensure_ascii=False).encode()
             self.send_response(status)
-            self.send_header('Content-Type', kind if kind.startswith('image/') else f'{kind}; charset=utf-8')
+            self.send_header('Content-Type', kind if kind.startswith(('image/', 'font/')) else f'{kind}; charset=utf-8')
             self.send_header('Content-Length', str(len(data)))
             for header, value in SECURITY_HEADERS.items():
                 self.send_header(header, value)
@@ -405,11 +434,13 @@ def make_handler(app, port):
             try:
                 if self.headers.get('Host') not in hosts:
                     raise ApiError(403, 'Open the address printed by the program.')
-                path = self.path.split('?')[0]
+                path, _, query = self.path.partition('?')
+                if method == 'GET' and path.startswith(('/media/', '/cover/')) and app.music.serve(self, path, query):
+                    return None
                 if method == 'GET' and path in STATIC:
                     file, kind = STATIC[path]
                     page = (WEB / file).read_bytes()
-                    if not kind.startswith('image/'):   # images are bytes, exactly as stored
+                    if kind.startswith('text/'):   # images and fonts are bytes, exactly as stored
                         page = page.replace(b'__TOKEN__', app.token.encode())
                     return self.reply(200, page, kind)
                 if not path.startswith('/api/'):
@@ -445,6 +476,15 @@ def make_handler(app, port):
                     return self.reply(200, app.start_check(parts[1]))
                 if (method, parts) == ('POST', ['demo']):
                     return self.reply(200, app.start_demo())
+                if method == 'POST' and len(parts) == 3 and parts[0] == 'plans' and parts[2] == 'again':
+                    return self.reply(200, app.start_again(parts[1]))
+                if parts[0] == 'music':
+                    try:
+                        return self.reply(200, app.music.handle(method, parts[1:], body))
+                    except ValueError as error:
+                        raise ApiError(400, str(error)) from error
+                    except LookupError:
+                        raise ApiError(404, 'Not found.') from None
                 if (method, parts) == ('POST', ['settings']):
                     return self.reply(200, app.save_settings(body))
                 if method == 'POST' and len(parts) == 2 and parts[0] == 'keys':
@@ -481,20 +521,35 @@ def serve(app, port=0):
 
 
 def use_demo():
-    """Invented services and a scratch folder for the rest of this run; returns the demo's plans folder."""
+    """Invented services, songs and a scratch folder for the rest of this run; returns the demo's plans folder and the
+    folder that stands for an MP3 player."""
     import demo as fake
+    scratch = Path(tempfile.mkdtemp(prefix='dorieplay-demo-')).resolve()
+    atexit.register(shutil.rmtree, scratch, ignore_errors=True)   # the invented music is about 20 MB
+    # first everything that can fail (a full disk), then the switch: never half real, half demo
+    fake.make_music(scratch / 'music')
+    music = library.Library(scratch)
+    music.add_folder(scratch / 'music')
+    music.scan()
+    player = scratch / 'MP3 PLAYER'
+    player.mkdir()
+    library._library = music
     platforms.PLATFORMS.clear()
-    platforms.PLATFORMS.update(fake.platforms_for_demo())
-    scratch = Path(tempfile.mkdtemp(prefix='dorieplay-demo-'))
+    platforms.PLATFORMS.update(fake.platforms_for_demo(), files=fake.files)
     dorieplay.CACHE = scratch / 'cache.json'   # the demo neither reads nor fills the real cache
     dorieplay.SETTINGS = scratch / 'settings.json'
     os.environ['DORIEPLAY_SONGBASE'] = ''   # invented songs: never ask the real song base
-    return scratch / 'plans'
+    return scratch / 'plans', player
 
 
 def make_app(demo):
     """The app over the real services, or over invented ones in a scratch folder (--demo)."""
-    return App(use_demo(), demo=True) if demo else App(PLANS)
+    if not demo:
+        return App(PLANS)
+    plans, player = use_demo()
+    app = App(plans, demo=True)
+    app.music.demo_player = player
+    return app
 
 
 def main():

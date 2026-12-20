@@ -67,6 +67,18 @@ The page opens at `http://127.0.0.1:8765` and is reachable only from your comput
 
 The interface is available in English, Ukrainian, Dutch, Russian and Spanish.
 
+### Music: play your own files
+
+Open **Music** at the top of the page and choose the folder with your music (MP3, M4A, FLAC, WAV, OGG and others).
+
+- Queue, shuffle, repeat, albums, artists, your own playlists, a 10-band equalizer, and lyrics from the file or from an
+  `.lrc` file next to it. **Look for lyrics online** (lrclib.net) is off until you switch it on.
+- A playlist link from another service becomes a playlist of your own files: paste it under **Transfer** and choose
+  **My files**. Songs you do not have are listed. Dorie Play does not download music from any service.
+- **Copy to an MP3 player** writes the songs, in order, to a player that the computer sees as a disk (`Music/<playlist>/`
+  and an `.m3u8` list). Songs on the player are never deleted or overwritten. Converting to MP3 needs
+  [ffmpeg](https://ffmpeg.org). iPods, iPhones and players without disk mode are not supported.
+
 Prefer the terminal? The same three steps:
 
 ```sh
@@ -141,7 +153,7 @@ The base server writes no logs.
 Keys, sign-in tokens, plans and the search cache stay in the program folder on your computer.
 **Never publish** `google-client.json`, `soundcloud-client.json`, `spotify-client.json`, any `*token*`
 file, your plans or your Spotify Client ID. The included `.gitignore` already excludes them.
-See also the [privacy policy](docs/privacy.html) (draft).
+See also the [privacy policy](https://dorieplay.com/privacy.html).
 
 ## Development
 

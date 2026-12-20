@@ -7,13 +7,16 @@
   <title>Dorie Play</title>
   <link rel="icon" href="/logo.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/app.css">
+  <link rel="stylesheet" href="/player.css">
   <script src="/i18n.js"></script>
   <script src="/mascot.js"></script>
   <script src="/app.js"></script>
+  <script src="/player.js"></script>
 </head>
 <body>
   <header class="top">
     <a class="brand" href="#/"><img class="brand-mark" src="/logo.svg" alt="" width="28" height="28">Dorie Play<span class="version" id="version"></span></a>
+    <nav class="nav" id="nav"></nav>
     <div class="top-right">
       <div id="tips-switch"></div>
       <div class="langs" id="lang" role="group"></div>
@@ -21,6 +24,8 @@
     </div>
   </header>
   <main id="view" class="view"></main>
+  <section id="sheet" class="sheet" hidden></section>
+  <footer id="player" class="player-bar" role="region" hidden></footer>
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
   <dialog id="confirm" class="dialog"></dialog>
 </body>

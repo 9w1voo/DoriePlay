@@ -1,0 +1,104 @@
+// Every text of the page lives here, so another language is one more object of the same shape.
+// The page is live: every sentence here has to be true of the program today (facts checked 20 Dec 2026).
+import type { Pose } from './poses'
+
+export const GITHUB = 'https://github.com/9w1voo/DoriePlay'
+export const PRIVACY = 'privacy.html'
+export const SERVICES = ['Spotify', 'YouTube', 'SoundCloud']
+
+// No public download exists yet; an entry becomes a button when it gets an href.
+export const DOWNLOADS: { name: string; href?: string }[] = [{ name: 'Mac' }, { name: 'Windows' }]
+
+// said twice (the data stop and the chat), so both always agree with the privacy policy ("In short")
+const RUNS = 'Dorie Play runs on your computer and talks to the music services directly.'
+const SERVERS = 'Two small Dorie Play servers help find songs and sign in to SoundCloud. They keep no logs.'
+
+export const copy = {
+  nav: { how: 'How it works', privacy: 'Privacy', github: 'GitHub' },
+  hero: {
+    title: ['Move your playlist ', 'anywhere'],
+    sub: 'Paste a link, check every match, get your playlist. Nothing is moved blindly.',
+    // not the approved line of design/2026-11-16-mascot-copy.md ("Hi! I move playlists between music apps — and check
+    // every song."): next to the title and the text under it that said the same thing a third time (Codex, 18 Dec 2026)
+    hello: 'Hi! I catch the live cuts and covers that sneak into your playlist.',
+    how: 'See how it works',
+  },
+  soon: 'Coming soon for',
+  today: ['Today it runs from', 'the code on GitHub'],
+  level: 'Level',
+  levels: [
+    {
+      pose: 'throw',
+      tag: 'Paste',
+      title: 'Paste a link',
+      text: 'Drop in a playlist link and pick where it should go. You sign in on the service’s own page; Spotify and YouTube also need your own free key, and Spotify gives one only to Premium accounts.',
+    },
+    {
+      pose: 'think',
+      tag: 'Review',
+      title: 'Review the matches',
+      text: 'Song names can fool a search: remixes, live versions, covers. Sure matches are ticked for you; you only look at the doubtful ones.',
+    },
+    {
+      pose: 'celebrate',
+      tag: 'Done',
+      title: 'Get your playlist',
+      text: 'Only the songs you approved go in. Run it again and it adds only what is missing — no duplicates.',
+    },
+  ] satisfies { pose: Pose; tag: string; title: string; text: string }[],
+  // The invented songs of the app's demo (demo.py) and the playlist of video 1, so all three show the same thing.
+  demo: {
+    link: 'deezer.com/playlist/road-trip',
+    name: 'Road trip',
+    song: 'Half Past Never',
+    artist: 'The Harbour Lights',
+    good: '4:03',
+    bad: ['(Live)', '5:31'],
+    list: ['Paper Lanterns', 'Half Past Never', 'Slow Orbit'],
+  },
+  // level 2: the visitor picks between two finds; 5:31 - 4:03 = 1:28
+  pick: {
+    from: 'In your playlist',
+    ask: 'Found two. Which one is it?',
+    top: 'Top search result',
+    good: 'That’s it. Same song, same length.',
+    bad: 'Close. That’s the live cut, 1:28 longer.',
+  },
+  works: {
+    title: 'Works with',
+    text: 'In any direction.',
+    more: 'Public Deezer playlists and plain song lists can be moved in, too.',
+  },
+  data: {
+    title: 'We keep no data about you',
+    text: RUNS,
+    more: SERVERS,
+    points: ['No accounts', 'No analytics', 'No ads'],
+    link: 'Read the privacy policy',
+  },
+  final: { title: 'Ready to move?', text: 'Free for personal use.' },
+  footer: 'Dorie Play is independent and not affiliated with Spotify, YouTube, SoundCloud or Deezer.',
+  chat: {
+    open: 'Ask me',
+    title: 'Got a question? Pick one.',
+    close: 'Close',
+    end: 'Didn’t find your question? The contact address is on the privacy page.',
+    faq: [
+      ['What does Dorie Play do?', 'It moves a playlist from one music app to another. First it finds every song, then you check the matches, then it makes the new playlist.'],
+      ['Which apps does it work with?', 'Spotify, YouTube and SoundCloud, in any direction. You can also move public Deezer playlists and plain song lists into them.'],
+      ['Is it free?', 'Yes, for personal use.'],
+      ['How do I get it?', 'Today you run it from the code on GitHub: the README shows how, and its demo needs no keys. Programs for Mac and Windows are on the way.'],
+      ['Do I need keys?', 'For Spotify and YouTube, yes: your own free key. The program shows how to get each one. SoundCloud only asks you to sign in, and public Deezer playlists need nothing.'],
+      ['Do I need Spotify Premium?', 'To connect Spotify, yes: the key has to belong to a Premium account. Without one you can still paste the songs of a Spotify playlist as a list and move them somewhere else.'],
+      ['Why check every song?', 'Song names can fool a search: remixes, live versions, covers. Sure matches are ticked for you; you only look at the doubtful ones.'],
+      ['How long does it take?', 'Every song is searched one by one, so it depends on the playlist. A long one going to YouTube can take several days: YouTube allows about 100 searches a day, and Dorie Play continues where it stopped.'],
+      ['Is my data safe?', `${RUNS} ${SERVERS} The song base gets a song’s title, artist and length — you can turn that off. More in the privacy policy.`],
+      ['Will it make duplicates?', 'No. Run it again and it adds only what is missing.'],
+      ['Is the new playlist private?', 'On YouTube and SoundCloud, yes. Spotify makes app-made playlists public; hide it in Spotify: ⋯ → Make private.'],
+      ['Some songs weren’t found. Why?', 'Some songs aren’t on the other app. Dorie Play shows them so you can add them by hand or skip them.'],
+      ['Does it work on a phone?', 'No. Dorie Play runs on a computer.'],
+      ['Is it made by Spotify or YouTube?', 'No. Dorie Play is independent and not affiliated with Spotify, YouTube, SoundCloud or Deezer.'],
+      ['Something doesn’t work.', 'Write to us — the address is on the privacy page — or open an issue on GitHub.'],
+    ],
+  },
+}

@@ -14,7 +14,7 @@ import version  # noqa: E402
 mac, win = sys.platform == 'darwin', sys.platform == 'win32'
 # licences of what the build ships (THIRD-PARTY-NOTICES.md says where each is): the libraries' .dist-info folders
 # with their dependencies, Python's own licence (next to the interpreter on Windows, in the standard library on the Mac)
-licences = [entry for name in ('pywebview', 'spotipy', 'google-api-python-client', 'google-auth-oauthlib', 'requests',
+licences = [entry for name in ('pywebview', 'spotipy', 'google-api-python-client', 'google-auth-oauthlib', 'requests', 'tinytag',
                                *(['tzdata'] if win else []))
             for entry in copy_metadata(name, recursive=True)]
 python_licence = next(p for p in (Path(sys.base_prefix, 'LICENSE.txt'), Path(sysconfig.get_path('stdlib'), 'LICENSE.txt'))
@@ -39,4 +39,9 @@ if mac:
     app = BUNDLE(coll, name='Dorie Play.app', icon=icon, bundle_identifier='com.dorieplay.app', version=version.VERSION,
                  info_plist={'CFBundleShortVersionString': version.VERSION, 'CFBundleVersion': version.VERSION,
                              'NSHighResolutionCapable': True, 'LSMinimumSystemVersion': '11.0',
-                             'NSAppTransportSecurity': {'NSAllowsLocalNetworking': True}})
+                             'NSAppTransportSecurity': {'NSAllowsLocalNetworking': True},
+                             # macOS shows these when it asks whether Dorie Play may open such a place
+                             **{f'NS{place}UsageDescription': 'Dorie Play opens the music folder you chose here.'
+                                for place in ('DesktopFolder', 'DocumentsFolder', 'DownloadsFolder', 'NetworkVolumes')},
+                             'NSRemovableVolumesUsageDescription':
+                                 'Dorie Play reads music from this disk, or copies songs to it when you ask.'})

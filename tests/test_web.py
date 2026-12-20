@@ -10,6 +10,11 @@ WEB = Path(__file__).resolve().parent.parent / 'web'
 TEXT = re.compile(r"(\w+): '((?:[^'\\]|\\.)*)'")
 
 
+def scripts():
+    """The page's own code, both files: the same rules hold for the player."""
+    return '\n'.join((WEB / name).read_text(encoding='utf-8') for name in ('app.js', 'player.js'))
+
+
 def languages():
     source = (WEB / 'i18n.js').read_text(encoding='utf-8')
     blocks = re.findall(r'\n  (\w+): \{\n(.*?)\n  \},', source, flags=re.DOTALL)
@@ -45,16 +50,16 @@ class Texts(unittest.TestCase):
 
     def test_every_text_the_page_asks_for_exists(self):
         english = languages()['en'][0]
-        page = (WEB / 'app.js').read_text(encoding='utf-8')
+        page = scripts()
         asked = set(re.findall(r"\bt\('(\w+)'", page))
-        asked |= set(re.findall(r"'((?:f|s|theme)[A-Z]\w*)'", page))   # filter, status and look names
+        asked |= set(re.findall(r"'((?:f|s|theme|eq)[A-Z]\w*)'", page))   # filter, status, look and equalizer names
         asked |= {'addBody', 'createBody'}
         self.assertGreater(len(asked), 70)
         self.assertEqual(sorted(asked - set(english)), [])
         self.assertEqual(sorted(set(english) - asked - {'_name', 'look'}), [])
 
     def test_no_interface_text_is_left_outside_the_dictionary(self):
-        page = (WEB / 'app.js').read_text(encoding='utf-8')
+        page = scripts()
         code = [line for line in page.split('\n') if not line.strip().startswith(('//', '/*', '*'))]
         code = [re.sub(r'//.*$', '', line) for line in code]
         self.assertEqual([line for line in code if re.search('[А-Яа-яІіЇїЄєҐґ]', line)], [])
@@ -75,13 +80,13 @@ class Mascot(unittest.TestCase):
         self.assertEqual(sorted(n for n, (ms, hop, f) in poses.items() if hop), ['celebrate', 'jump'])
 
     def test_every_pose_the_page_asks_for_is_drawn(self):
-        page = (WEB / 'app.js').read_text(encoding='utf-8')
+        page = scripts()
         asked = set(re.findall(r"\btip\('(\w+)'", page)) | set(re.findall(r"Mascot\.node\('(\w+)'", page))
         self.assertGreaterEqual(len(asked), 6)
         self.assertEqual(sorted(asked), sorted(mascot_poses()))   # and the file carries no unused pose
 
     def test_the_mascot_never_writes_markup_or_style_attributes(self):
-        for name in ('mascot.js', 'app.js'):
+        for name in ('mascot.js', 'app.js', 'player.js'):
             source = (WEB / name).read_text(encoding='utf-8')
             self.assertNotIn('innerHTML', source, name)
             self.assertNotIn("setAttribute('style'", source, name)
@@ -89,7 +94,7 @@ class Mascot(unittest.TestCase):
 
 class Links(unittest.TestCase):
     def test_every_outside_link_opens_in_the_system_browser(self):
-        page = (WEB / 'app.js').read_text(encoding='utf-8')
+        page = scripts()
         links = re.findall(r"el\('a', \{([^}]*)\}", page)
         self.assertGreater(len(links), 8)
         for attrs in links:
@@ -101,13 +106,13 @@ class Links(unittest.TestCase):
         self.assertEqual(re.findall(r'<a [^>]*href="(?!#)', html), [])
 
     def test_the_spotify_logo_has_a_name_in_both_looks(self):
-        page = (WEB / 'app.js').read_text(encoding='utf-8')
+        page = scripts()
         body = re.search(r'const spotifyMark = .*?\n(?=const )', page, re.S).group(0)
         self.assertEqual(body.count("alt: 'Spotify'"), 2, body)
         self.assertNotIn("alt: ''", body)
 
     def test_the_soundcloud_logo_has_a_name_in_both_looks(self):
-        page = (WEB / 'app.js').read_text(encoding='utf-8')
+        page = scripts()
         body = re.search(r'const soundcloudMark = .*?\n(?=const )', page, re.S).group(0)
         self.assertEqual(body.count("alt: t('scLogo')"), 2, body)
         css = (WEB / 'app.css').read_text(encoding='utf-8')
@@ -115,7 +120,7 @@ class Links(unittest.TestCase):
                       '[data-theme="glass-light"] :is(.sp-white, .sc-white) { display: none; }', css)
 
     def test_the_soundcloud_header_link_is_written_out_for_the_links_test(self):
-        page = (WEB / 'app.js').read_text(encoding='utf-8')
+        page = scripts()
         self.assertIn("el('a', { class: 'sc-mark', href: 'https://soundcloud.com'", page)
 
 
@@ -159,7 +164,7 @@ def top_level_arguments(source, start):
 class Children(unittest.TestCase):
     def test_no_condition_is_handed_straight_to_replace_children(self):
         # el() skips false children, but node.replaceChildren(false) (or append, before, ...) shows the word "false"
-        page = (WEB / 'app.js').read_text(encoding='utf-8')
+        page = scripts()
         calls = [m.end() - 1 for m in re.finditer(r'\.(?:replaceChildren|append|prepend|replaceWith|before|after)\(', page)]
         self.assertGreater(len(calls), 5)
         for start in calls:

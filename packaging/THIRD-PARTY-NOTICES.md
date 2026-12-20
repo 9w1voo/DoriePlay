@@ -4,12 +4,14 @@ Dorie Play itself is source-available under the PolyForm Noncommercial License 1
 The program ships with parts made by others, each under its own licence:
 
 - **Python** and its standard library: the PSF License, in `licenses/python/LICENSE.txt`.
-- **The Python libraries** the program uses (pywebview, spotipy, requests, Google's API client and the
+- **The Python libraries** the program uses (pywebview, spotipy, requests, tinytag, Google's API client and the
   libraries they need): each one's licence is in its `<name>-<version>.dist-info` folder next to this file.
   Two of them carry no licence text in their package:
   - the PyObjC parts (Mac only) are all under PyObjC's MIT licence, in
     `pyobjc_framework_cocoa-<version>.dist-info/licenses/LICENSE.txt`;
   - proxy_tools 0.1.0: its text, from its source repository, is at the end of this file.
+- **Pixelify Sans**, the pixel font (`web/pixelify-*.woff2`): SIL Open Font License 1.1, in `web/pixelify-OFL.txt`.
+  The files are modified: 17 letters were redrawn, mostly Ukrainian ones.
 - **Windows only: Microsoft's WebView2 SDK files**, which come inside pywebview without their licence text.
   That text follows.
 

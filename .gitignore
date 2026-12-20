@@ -28,3 +28,7 @@ webview/
 *.log
 /dist/
 /build/
+# the site's package files are neither keys nor plans
+!site/package.json
+!site/package-lock.json
+!site/tsconfig.json

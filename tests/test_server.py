@@ -24,6 +24,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import demo  # noqa: E402
 import dorieplay  # noqa: E402
+import library  # noqa: E402
 import platforms  # noqa: E402
 import server  # noqa: E402
 import songbase  # noqa: E402
@@ -138,6 +139,15 @@ class Security(ServerCase):
                 with urllib.request.urlopen(f'http://127.0.0.1:{self.port}/x.png', timeout=10) as response:
                     self.assertEqual(response.read(), b'x__TOKEN__y')
                     self.assertNotIn('charset', response.headers['Content-Type'])
+
+    def test_the_pixel_font_is_served_as_bytes(self):
+        for name in ('pixelify-latin.woff2', 'pixelify-cyrillic.woff2'):
+            self.assertEqual(server.STATIC['/' + name], (name, 'font/woff2'))
+            with urllib.request.urlopen(f'http://127.0.0.1:{self.port}/{name}', timeout=10) as response:
+                self.assertEqual(response.read(), (server.WEB / name).read_bytes(), name)
+                self.assertEqual(response.headers['Content-Type'], 'font/woff2')
+        css = (server.WEB / 'app.css').read_text(encoding='utf-8')
+        self.assertEqual(sorted(re.findall(r'url\(/?([\w.-]+\.woff2)\)', css)), ['pixelify-cyrillic.woff2', 'pixelify-latin.woff2'])
 
     def test_other_host_names_are_refused(self):
         self.assertEqual(self.call('/api/state', host='evil.example')[0], 403)
@@ -392,6 +402,7 @@ class DemoSwitch(ServerCase):
         self.app.job = None
         platforms.PLATFORMS.clear()
         platforms.PLATFORMS['real'] = object()   # stands for the real services
+        self.addCleanup(setattr, library, '_library', library._library)
         status, state = self.call('/api/demo', {})
         self.addCleanup(shutil.rmtree, self.app.plans.parent, True)
         self.assertEqual(status, 200)
@@ -399,10 +410,21 @@ class DemoSwitch(ServerCase):
         self.assertEqual(state['plans'], [])
         self.assertNotEqual(self.app.plans, own)
         self.assertEqual(os.environ['DORIEPLAY_SONGBASE'], '')
-        self.assertEqual(sorted(platforms.PLATFORMS), ['soundcloud', 'spotify', 'youtube'])
+        self.assertEqual(sorted(platforms.PLATFORMS), ['files', 'soundcloud', 'spotify', 'youtube'])
         self.assertIsInstance(platforms.PLATFORMS['spotify'], demo.Fake)
         self.assertEqual(dorieplay.CACHE.parent, self.app.plans.parent)   # the real cache is left alone
+        self.assertEqual({Path(folder['path']).parent for folder in self.call('/api/music')[1]['folders']},
+                         {self.app.plans.parent})   # invented songs, never the user's own
+        self.assertEqual([disk['name'] for disk in self.call('/api/music/devices')[1]['devices']], ['MP3 PLAYER'])
         self.assertEqual(self.call('/api/demo', {})[1]['demo'], True)   # a second press changes nothing
+
+    def test_a_demo_that_cannot_start_leaves_the_real_services(self):
+        self.app.demo, own, real = False, self.app.plans, {'real': object()}
+        platforms.PLATFORMS.clear()
+        platforms.PLATFORMS.update(real)
+        with mock.patch.object(demo, 'make_music', side_effect=OSError('No space left on device')):
+            self.assertNotEqual(self.call('/api/demo', {})[0], 200)
+        self.assertEqual((self.app.demo, self.app.plans, platforms.PLATFORMS), (False, own, real))
 
 
 class DemoApp(unittest.TestCase):
@@ -420,6 +442,7 @@ class DemoApp(unittest.TestCase):
         with mock.patch.object(songbase.urllib.request, 'urlopen') as ask:
             app = server.make_app(True)
             self.addCleanup(shutil.rmtree, app.plans.parent, True)
+            self.addCleanup(setattr, library, '_library', None)
             self.assertEqual(os.environ['DORIEPLAY_SONGBASE'], '')
             self.assertEqual(dorieplay.songbase_url(), '')
             platforms.PLATFORMS.update(demo.platforms_for_demo(delay=0))

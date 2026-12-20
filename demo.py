@@ -3,9 +3,12 @@
 Nothing here talks to the network: the web interface can be tried without keys, and tests use it too.
 The songs and artists are made up; each one shows a different situation of the review screen.
 """
+import struct
 import time
+import wave
+import zlib
 
-from platforms import soundcloud, spotify, youtube
+from platforms import files, soundcloud, spotify, youtube
 
 PLAYLIST = 'Демо: вечірній мікс'
 # title, artists, seconds, what the search finds
@@ -101,3 +104,68 @@ class Fake:
 def platforms_for_demo(delay=0.25):
     """{name: fake} for the three real services, in the same order as platforms.PLATFORMS."""
     return {real.NAME: Fake(real, delay) for real in (spotify, youtube, soundcloud)}
+
+
+# --- The player: invented music files, so the demo has something to play ------------------------------
+
+ALBUMS = {'Оля Верес': ('Нічні вікна', (0x7F77DD, 0xF0997B)), 'The Harbour Lights': ('Half Past', (0xED93B1, 0x3C3489)),
+          'Mira Solen': ('Glass Garden', (0xF0997B, 0x1B1530))}
+NOTES = (0, 3, 7, 10, 12, 10, 7, 3)   # a minor seventh chord, up and down
+RATE = 11025
+WORDS = {'Paper Lanterns': ['Paper lanterns on the pier', 'one for every quiet year', '', 'Hold the string and let it go',
+                            'watch the harbour lights below', '', 'Paper lanterns, paper moon', 'we are coming home soon'],
+         'Нічне місто': ['Нічне місто вмикає вікна', 'хтось не спить і варить чай', '', 'Я рахую жовті вогні',
+                         'аж поки не скінчиться край']}
+
+
+def _tune(number):
+    """Eight seconds of a small 8-bit melody with a bass under it; every song gets its own key and speed."""
+    step, out = RATE // (5 + number % 3), bytearray()
+    for place in range(8 * RATE // step):
+        note = 196 * 2 ** ((number * 5 % 12 + NOTES[(place * (1 + number % 3)) % 8]) / 12)
+        low = 98 * 2 ** ((number * 5 % 12 + (0, 0, 5, 7)[place // 8 % 4]) / 12)
+        for i in range(step):
+            fade = 1 - i / step
+            out.append(int(128 + (24 if i * note * 2 // RATE % 2 else -24) * fade + (18 if i * low * 2 // RATE % 2 else -18)))
+    return bytes(out)
+
+
+def _cover(colours):
+    """A 12 x 12 pixel picture as a PNG file, each pixel 20 times larger."""
+    rows = [[colours[(x // 2 + y // 3 + x * y // 9) % 2] for x in range(12)] for y in range(12)]
+    data = b''.join(b'\0' + b''.join(colour.to_bytes(3, 'big') * 20 for colour in row) for row in rows for _ in range(20))
+
+    def chunk(kind, body):
+        return struct.pack('>I', len(body)) + kind + body + struct.pack('>I', zlib.crc32(kind + body))
+    return (b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', 240, 240, 8, 2, 0, 0, 0))
+            + chunk(b'IDAT', zlib.compress(data)) + chunk(b'IEND', b''))
+
+
+def make_music(folder):
+    """WAV files with tags for most of the demo playlist; the rest are the songs that are "not in your files"."""
+    for number, (title, artists, seconds, kind) in enumerate(SONGS):
+        if kind in ('cover_only', 'missing', 'lead_only'):
+            continue
+        artist = artists[0]
+        album, colours = ALBUMS.get(artist, ('', None))
+        place = folder / (album or 'Singles')
+        place.mkdir(parents=True, exist_ok=True)
+        if colours:
+            (place / 'cover.png').write_bytes(_cover(colours))
+        name = f'{title} (Live)' if kind == 'live_only' else title
+        path, tune = place / f'{artist} - {name}.wav', _tune(number)
+        with wave.open(str(path), 'wb') as file:
+            file.setparams((1, 1, RATE, 0, 'NONE', ''))
+            size = seconds * RATE // 2 * 2   # an odd length would need a filler byte before the tags
+            file.writeframes((tune * (size // len(tune) + 1))[:size])
+        tags = b''.join(key + struct.pack('<I', len(data)) + data + b'\0' * (len(data) % 2) for key, data in (
+            (b'INAM', name.encode() + b'\0'), (b'IART', artist.encode() + b'\0'), (b'IPRD', album.encode() + b'\0')))
+        with open(path, 'r+b') as file:   # wave writes no tags: a LIST block at the end, and the new length at byte 4
+            file.seek(0, 2)
+            file.write(b'LIST' + struct.pack('<I', len(tags) + 4) + b'INFO' + tags)
+            length = file.tell()
+            file.seek(4)
+            file.write(struct.pack('<I', length - 8))
+        if title in WORDS:
+            path.with_suffix('.lrc').write_text('\n'.join(
+                f'[{at // 60:02}:{at % 60:02}.00]{line}' for at, line in zip(range(4, 999, 5), WORDS[title])), encoding='utf-8')
