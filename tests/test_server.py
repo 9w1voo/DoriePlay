@@ -373,11 +373,14 @@ class Version(ServerCase):
         self.assertIsNone(version.latest())
         self.assertIsNone(version.latest())
 
-    def test_the_windows_build_is_the_store_build(self):
-        # Windows copies come only from the Microsoft Store, which updates them: no GitHub check, no download link
+    def test_only_a_copy_from_the_microsoft_store_does_not_ask_github(self):
+        # the Store updates its copies; a copy from the site's installer has no package name (error 15700) and asks
         self.addCleanup(importlib.reload, version)
-        with mock.patch.object(sys, 'platform', 'win32'), mock.patch.object(sys, 'frozen', True, create=True):
-            self.assertEqual(importlib.reload(version).CHANNEL, 'store')
+        for answer, channel in ((122, 'store'), (15700, 'site')):
+            windll = mock.Mock(**{'kernel32.GetCurrentPackageFullName.return_value': answer})
+            with mock.patch.object(sys, 'platform', 'win32'), mock.patch.object(sys, 'frozen', True, create=True), \
+                    mock.patch('ctypes.windll', windll, create=True):
+                self.assertEqual(importlib.reload(version).CHANNEL, channel)
         with mock.patch.object(sys, 'platform', 'darwin'), mock.patch.object(sys, 'frozen', True, create=True):
             self.assertEqual(importlib.reload(version).CHANNEL, 'site')
         with mock.patch.object(sys, 'platform', 'win32'):

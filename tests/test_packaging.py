@@ -31,6 +31,11 @@ class StorePackage(unittest.TestCase):
             path = PROJECT / 'packaging' / 'windows' / ''.join(found).replace('\\', '/')
             self.assertTrue(path.is_file(), path)
 
+    def test_the_installer_waits_for_the_running_program(self):
+        import window
+        setup = (PROJECT / 'packaging' / 'windows' / 'setup.iss').read_text(encoding='utf-8')
+        self.assertIn(f'AppMutex={window.MUTEX}\n', setup)
+
     def test_the_build_carries_the_licences_of_what_it_ships(self):
         # BSD and MIT licences ask that a binary copy carries their text; pywebview's wheel ships Microsoft's
         # WebView2 DLLs without it, so the notices file brings it

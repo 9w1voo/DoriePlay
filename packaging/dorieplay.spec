@@ -1,6 +1,6 @@
 # PyInstaller recipe for Dorie Play: a folder build ("onedir") with the window (window.py) as the program.
 #   python -m PyInstaller packaging/dorieplay.spec     ->  dist/Dorie Play.app (Mac) or dist/DoriePlay/ (Windows)
-# Windows wraps that folder into an MSIX for the Microsoft Store (packaging/windows/build.ps1).
+# Windows wraps that folder into an installer for the site and an MSIX for the Microsoft Store (packaging/windows/build.ps1).
 import sys
 import sysconfig
 from pathlib import Path

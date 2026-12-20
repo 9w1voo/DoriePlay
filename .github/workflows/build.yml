@@ -1,10 +1,13 @@
 # GitHub Actions: tests and builds on Windows and the Mac; the files are downloadable from the run page.
+# A tag vX.Y.Z (the number in version.py) also puts both files on a public release, where the site's buttons point;
+# vX.Y.Z-rc1 makes a trial release that nobody is sent to.
 # Pushing a change to this file needs a token with the `workflow` permission.
 name: build
 
 on:
   push:
     branches: [desktop, main]
+    tags: ['v*']
   workflow_dispatch:
 
 permissions:
@@ -34,7 +37,10 @@ jobs:
           python -m unittest discover tests > test.log 2>&1 && tail -3 test.log || {
             echo "::error title=tests::$(python -c "t = open('test.log', encoding='utf-8', errors='replace').read(); heads = [l for l in t.splitlines() if l.startswith(('FAIL:', 'ERROR:'))]; print(('\n'.join(heads) + '\n----\n' + t[-5000:]).replace('%', '%25').replace('\r', '').replace('\n', '%0A'))")"
             exit 1; }
-      - name: Build the Store package
+      - name: Inno Setup, when the machine has none
+        shell: pwsh
+        run: if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) { choco install innosetup --no-progress -y }
+      - name: Build the installer and the Store package
         run: pwsh -File packaging/windows/build.ps1
       - name: Check the built program
         # the demo, served without a window: page, files, API, a whole demo search; then nothing private inside
@@ -61,6 +67,15 @@ jobs:
           found=$(find dist/DoriePlay \( -name '*.sqlite' -o -name 'CLAUDE.md' -o -name '*token*.json' -o -name plans -o -name design \) -print)
           test -z "$found" || fail "private files in the build: $found"
           echo "built program ok"
+      - name: Install it and open its window
+        run: pwsh -File packaging/windows/try.ps1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-setup
+          path: |
+            dist/DoriePlay-windows.exe
+            dist/windows-window.png
       - uses: actions/upload-artifact@v4
         with:
           name: DoriePlay-windows
@@ -92,3 +107,31 @@ jobs:
         with:
           name: DoriePlay-mac
           path: dist/DoriePlay-mac.dmg
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [windows, mac]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-setup
+          path: files
+      - uses: actions/download-artifact@v4
+        with:
+          name: DoriePlay-mac
+          path: files
+      - name: Publish
+        run: |
+          grep -qx "VERSION = '$(echo "${TAG%%-*}" | cut -c2-)'" version.py || { echo "::error::the tag $TAG and version.py differ"; exit 1; }
+          case "$TAG" in
+            *-*) gh release create "$TAG" files/* --verify-tag --prerelease --title "$TAG (trial)" --notes "A trial build. The program is at https://dorieplay.com." ;;
+            *) gh release create "$TAG" files/DoriePlay-mac.dmg files/DoriePlay-windows.exe --verify-tag --title "Dorie Play ${TAG#v}" --notes-file packaging/release-notes.md ;;
+          esac
