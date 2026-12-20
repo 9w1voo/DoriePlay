@@ -121,6 +121,18 @@ details[open] summary { color: var(--orange); }
 details p { padding: 0 0 16px; font-size: 16px; }
 .chat-end { margin-top: 16px; font-size: 14px; }
 
+/* privacy.html: a page to read, so only the headings are pixel type */
+.policy { max-width: 800px; }
+.policy nav { display: flex; }
+.policy h1 { margin: 32px 0 16px; }
+.policy h2 { margin: 48px 0 12px; }
+.policy p { margin-bottom: 12px; }
+.policy ul { padding-left: 24px; list-style: square; }
+.policy li { margin-bottom: 8px; }
+.policy li::marker { color: var(--orange); }
+.policy b { color: var(--text); }
+.policy code { font: 15px ui-monospace, Menlo, monospace; overflow-wrap: anywhere; }
+
 @media (min-width: 760px) {
   :root { --pad: 40px; }
   nav { display: flex; }
@@ -141,7 +153,7 @@ details p { padding: 0 0 16px; font-size: 16px; }
   /* the picture is taller than the words: the spare height goes to the last row, not into the tag */
   .stop { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto auto 1fr; column-gap: 40px; padding-block: 88px; }
   .stop > :not(.card, .side) { grid-column: 1; }
-  .stop > .card, .stop > .side { grid-column: 2; grid-row: 1 / span 3; }
+  .stop > .card, .stop > .side { grid-column: 2; grid-row: 1 / span 3; align-self: start; }
 }
 @media (min-width: 1100px) {
   h1 { font-size: 80px; text-shadow: 8px 8px 0 var(--deep); }

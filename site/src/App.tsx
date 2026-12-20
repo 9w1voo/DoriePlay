@@ -54,7 +54,7 @@ function Platforms() {
           {ready.map(({ name, href }) => <li key={name}><a className="btn" href={href}>{name}</a></li>)}
         </ul>
       )}
-      {soon.length > 0 && <p className="soon">{copy.soon} {new Intl.ListFormat('en').format(soon)}.</p>}
+      {soon.length > 0 && <p className="soon">{copy.soon} {new Intl.ListFormat('en').format(soon)}. {copy.today[0]} <a href={GITHUB}>{copy.today[1]}</a>.</p>}
     </>
   )
 }
@@ -234,7 +234,6 @@ export function App() {
           <h2>{copy.final.title}</h2>
           <p className="text">{copy.final.text}</p>
           <Platforms />
-          <a href={GITHUB}>{copy.final.code}</a>
         </section>
       </main>
 

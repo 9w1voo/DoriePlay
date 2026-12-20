@@ -5,23 +5,23 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Dorie Play — privacy policy</title>
   <link rel="icon" href="logo.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="site.css">
+  <link rel="stylesheet" href="/src/site.css">
 </head>
 <body>
   <div class="wrap policy">
-    <header>
-      <a class="brand" href="./"><img src="logo.svg" alt="">Dorie Play</a>
+    <header class="top">
+      <a class="brand" href="./"><img src="logo.svg" alt="" width="40" height="40">Dorie Play</a>
       <nav><a href="./">Home</a><a href="https://github.com/9w1voo/DoriePlay">GitHub</a></nav>
     </header>
 
     <h1>Privacy policy</h1>
-    <p>Last updated: 16 November 2026.</p>
+    <p>Last updated: 20 December 2026.</p>
 
     <h2>In short</h2>
     <p>Dorie Play is a program that runs on your own computer. It talks to the services you choose directly from your computer. Two small Dorie Play servers help: the song base and the SoundCloud sign-in server. Neither keeps logs or stores anything about you, and the developer keeps no data about you, your playlists or how you use the program. There are no accounts, no analytics and no ads.</p>
 
     <h2>What the program keeps on your computer</h2>
-    <p>Everything below is stored in the program folder on your computer and nowhere else:</p>
+    <p>Everything below stays on your computer, in the program folder unless the line says otherwise:</p>
     <ul>
       <li><b>Your API keys</b> for the services you connect: <code>spotify-client.json</code>, <code>google-client.json</code>. Keys saved through the program's set-up page are readable only by
         your user account; a key file you put there yourself keeps the permissions you gave it.</li>
@@ -67,7 +67,7 @@
 
     <h2>Players</h2>
     <p>When you press “Listen” next to a candidate, the page loads that service's own player (YouTube through
-      youtube-nocookie.com, Spotify or SoundCloud). Until you press it, nothing is loaded from those services.
+      youtube-nocookie.com, Spotify or SoundCloud). Until you press it, no player is loaded.
       A player is run by the service and follows its policy.</p>
 
     <h2>YouTube API Services</h2>
@@ -81,6 +81,7 @@
     <ul>
       <li>SoundCloud: press Sign out next to SoundCloud on the start page. It removes Dorie Play’s access to your SoundCloud account, deletes the sign-in on this computer and removes SoundCloud song details from the plans on the start page. If SoundCloud cannot be reached, the program says so; then remove Dorie Play under Connected apps in your SoundCloud settings. Plan files you saved elsewhere with the command line keep their details until you delete them.</li>
       <li>Delete the files and the <code>plans</code> folder listed above from the program folder, or delete the whole folder.</li>
+      <li>What the page remembers in your browser goes when you clear the browser's data for 127.0.0.1.</li>
       <li>Remove the program's access to your accounts: for Google on the page linked above, for Spotify and
         SoundCloud in the connected or authorised apps section of your account settings there.</li>
     </ul>

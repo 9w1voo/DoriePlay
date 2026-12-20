@@ -155,7 +155,7 @@ The base server writes no logs.
 Keys, sign-in tokens, plans and the search cache stay in the program folder on your computer.
 **Never publish** `google-client.json`, `soundcloud-client.json`, `spotify-client.json`, any `*token*`
 file, your plans or your Spotify Client ID. The included `.gitignore` already excludes them.
-See also the [privacy policy](docs/privacy.html) (draft).
+See also the [privacy policy](https://dorieplay.com/privacy.html).
 
 ## Development
 
