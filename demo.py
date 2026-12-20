@@ -141,6 +141,14 @@ def _cover(colours):
             + chunk(b'IDAT', zlib.compress(data)) + chunk(b'IEND', b''))
 
 
+def make_history(music):
+    """Invented listening, so that Home is not empty: some artists and albums more often than others."""
+    for number, (key, song) in enumerate(sorted(music.tracks.items(), key=lambda one: one[1]['title'])):
+        source = f"album/{song['album']}\n{song['artist']}" if number % 3 == 0 and song['album'] else f"artist/{song['artist']}"
+        for _ in range(1 + number * 5 % 7):
+            music.played(key, source)
+
+
 def make_music(folder):
     """WAV files with tags for most of the demo playlist; the rest are the songs that are "not in your files"."""
     for number, (title, artists, seconds, kind) in enumerate(SONGS):

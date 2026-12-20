@@ -58,6 +58,8 @@ const P = {
     return Number.isFinite(gain) ? Math.max(-12, Math.min(12, gain)) : 0;
   }) },
   sheet: null, lyrics: null, search: '', sort: 'artist', graph: null, device: null,
+  from: '', here: '',   // where the queue was started, and the open page: 'artist/…', 'album/…', 'list/…', 'mix/…' or ''
+  at: 0, heard: 0,      // seconds of this song that really sounded; -1 = this play is already counted
 };
 const audio = new Audio();
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
@@ -66,7 +68,7 @@ const coverUrl = song => `/cover/${song.id}?k=${P.data.key}`;
 
 function keep() {
   if (S.state && S.state.demo) return;   // the demo leaves the user's own queue and volume alone
-  store.set('player', JSON.stringify({ shuffle: P.shuffle, repeat: P.repeat, volume: P.volume, eq: P.eq, time: audio.currentTime || 0,
+  store.set('player', JSON.stringify({ shuffle: P.shuffle, repeat: P.repeat, volume: P.volume, eq: P.eq, time: audio.currentTime || 0, from: P.from,
     // shortcut: a queue longer than 2,000 songs is not remembered after closing the page
     ...(P.queue.length <= 2000 && { queue: P.queue.map(entry => entry.id), place: P.place,
       ...(P.shuffle && { plain: order() }) }) }));
@@ -78,8 +80,14 @@ function order() {
 }
 addEventListener('pagehide', keep);
 
-async function loadMusic() {
-  P.data = await api('music');
+function loadMusic() {
+  const mine = P.loading = readMusic(() => P.loading === mine);
+  return mine;
+}
+async function readMusic(newest) {
+  const found = await api('music');
+  if (!newest()) return P.loading;   // asked again meanwhile (the demo was started): that answer counts, not this one
+  P.data = found;
   P.byId = new Map(P.data.tracks.map(song => [song.id, song]));
   // Songs that left the library leave the queue too; when it was the one playing, the next one waits in its place.
   const now = P.queue[P.place], before = P.place, here = entry => P.byId.has(entry.id);
@@ -145,9 +153,10 @@ function mix(list) {   // Fisher-Yates
 }
 
 /* Play these songs from `start`; start null = from the beginning, or from anywhere when shuffle is on. */
-function playList(ids, start) {
+function playList(ids, start, from = '') {
   P.plain = ids.map(id => ({ id }));
   if (!P.plain.length) return;
+  P.from = from;
   P.failed = 0;
   const first = P.plain[start ?? (P.shuffle ? Math.floor(Math.random() * ids.length) : 0)];
   P.queue = P.shuffle ? [first, ...mix(P.plain.filter(entry => entry !== first))] : [...P.plain];
@@ -157,7 +166,7 @@ function playList(ids, start) {
 function load(place) {
   P.place = place;
   const song = current();
-  P.lyrics = null;
+  P.lyrics = null; P.at = P.heard = 0;
   if (song) audio.src = `/media/${song.id}?k=${P.data.key}`;
   drawBar();
   return song;
@@ -178,7 +187,7 @@ function toggle() {
 }
 
 function step(direction, ended) {
-  if (ended && P.repeat === 'one') { audio.currentTime = 0; audio.play().catch(() => {}); return; }
+  if (ended && P.repeat === 'one') { audio.currentTime = P.at = P.heard = 0; audio.play().catch(() => {}); return; }
   if (direction < 0 && (audio.currentTime > 3 || P.place === 0)) { audio.currentTime = 0; return; }
   if (P.queue[P.place + direction]) { playAt(P.place + direction); return; }
   if (P.repeat !== 'off' && P.queue.length) {
@@ -214,6 +223,22 @@ function dequeue(entry) {
   keep(); drawBar();
 }
 
+/* A play counts once 30 seconds of the song have sounded, or half of a song shorter than a minute. */
+function hear() {
+  const passed = audio.currentTime - P.at, song = current();
+  P.at = audio.currentTime;
+  if (!song || audio.paused || P.heard < 0) return;
+  if (passed > 0 && passed < 2) P.heard += passed;   // a bigger step is a jump to another place
+  if (P.heard < Math.min(30, (size(song) || 60) / 2)) return;
+  P.heard = -1;
+  // never worth a message: the music goes on, only this one play is missing from the history
+  api('music/played', { song: song.id, from: P.from }).then(history => {
+    const first = !P.data.history.recent.length;
+    P.data.history = history;
+    if (first && document.querySelector('.home-tiles')) drawMusic();   // Home was waiting for the first song
+  }, () => {});
+}
+
 audio.addEventListener('ended', () => step(1, true));
 audio.addEventListener('playing', () => { P.failed = 0; });
 audio.addEventListener('error', () => {
@@ -225,7 +250,7 @@ audio.addEventListener('error', () => {
   if (P.queue[P.place + 1]) playAt(P.place + 1); else if (P.repeat !== 'off') playAt(0);
 });
 for (const event of ['play', 'pause']) audio.addEventListener(event, () => { drawPlaying(); bars(); });
-audio.addEventListener('timeupdate', () => { drawTime(); followLyrics(); });
+audio.addEventListener('timeupdate', () => { hear(); drawTime(); followLyrics(); });
 audio.addEventListener('durationchange', drawTime);
 setInterval(() => { if (!audio.paused) keep(); }, 5000);
 
@@ -329,6 +354,14 @@ function drawPlaying() {   // the play button, and the mark on the playing song 
   document.querySelectorAll('[data-song]').forEach(row => {
     row.classList.toggle('now-playing', row.dataset.song === id);
     row.classList.toggle('moving', row.dataset.song === id && !audio.paused);
+  });
+  document.querySelectorAll('[data-from]').forEach(box => {
+    const on = !!id && box.dataset.from === P.from, go = box.querySelector('.go');
+    box.classList.toggle('now-playing', on);
+    box.classList.toggle('moving', on && !audio.paused);
+    go.replaceChildren(icon(on && !audio.paused ? 'pause' : 'play'));
+    go.title = `${on && !audio.paused ? t('plPause') : t('plPlay')}: ${go.dataset.name}`;
+    go.setAttribute('aria-label', go.title);
   });
 }
 
@@ -535,7 +568,7 @@ function songRows(list, { playlist = null, places = null, numbers = false } = {}
     box.append(...list.slice(count, count + wanted).map((song, i) => {
       const place = count + i;
       return el('div', { class: 'song', 'data-song': song.id },
-        el('button', { class: 'song-main', type: 'button', onclick: () => playList(ids, place) },
+        el('button', { class: 'song-main', type: 'button', onclick: () => playList(ids, place, P.here) },
           numbers ? el('span', { class: 'num', text: song.number || count + i + 1 }) : coverBox(song, 'small'),
           el('span', { class: 'level', 'aria-hidden': 'true' }, el('i'), el('i'), el('i')),
           el('span', { class: 'song-text' }, el('b', { text: song.title }), el('i', { text: song.artist || t('plUnknown') })),
@@ -555,9 +588,9 @@ function songRows(list, { playlist = null, places = null, numbers = false } = {}
 
 function listActions(list, name) {
   return el('div', { class: 'list-actions' },
-    el('button', { class: 'btn primary', type: 'button', disabled: !list.length, onclick() { playList(list.map(song => song.id), null); } }, icon('play'), t('plPlay')),
+    el('button', { class: 'btn primary', type: 'button', disabled: !list.length, onclick() { playList(list.map(song => song.id), null, P.here); } }, icon('play'), t('plPlay')),
     el('button', { class: 'btn ghost', type: 'button', disabled: !list.length, onclick() {
-      P.shuffle = true; playList(list.map(song => song.id), null);
+      P.shuffle = true; playList(list.map(song => song.id), null, P.here);
     } }, icon('shuffle'), t('plShuffle')),
     el('button', { class: 'btn ghost', type: 'button', disabled: !list.length, onclick: () => exportDialog(list, name) }, icon('device'), t('mpCopy')));
 }
@@ -565,10 +598,110 @@ function listActions(list, name) {
 const head = (title, list, own) => el('header', { class: 'plan-head' }, el('h1', { class: own ? 'own-name' : 'pixel-name', text: title }),
   el('p', { class: 'route', text: `${songs(list.length)} · ${longTime(list)}` }));
 
-function card(href, art, title, text) {
-  const link = el('a', { class: 'music-card', href: '#' }, art, el('b', { text: title }), el('i', { text }));
+function inPage(href, kind, ...kids) {
+  const link = el('a', { class: kind, href: '#' }, kids);
   link.setAttribute('href', href);   // always a place in this page (see the calls)
   return link;
+}
+const card = (href, art, title, text) => inPage(href, 'music-card', art, title && el('b', { text: title }), el('i', { text }));
+
+// --- Home: what was listened to, and mixes made from it --------------------------------------------------
+
+/* Artists, the most played first; those never played follow, the ones with the most songs first. */
+function topArtists() {
+  const found = new Map();
+  for (const song of P.data.tracks) {
+    if (!lead(song)) continue;
+    const artist = found.get(lead(song)) || { name: lead(song), list: [], plays: 0 };
+    artist.list.push(song); artist.plays += P.data.history.plays[song.id] || 0;
+    found.set(lead(song), artist);
+  }
+  return [...found.values()].sort((a, b) => b.plays - a.plays || b.list.length - a.list.length);
+}
+
+/* Up to four lists of 50 songs: the artists are dealt out like cards, the favourites first, at most ten songs of
+   each. Made once a day, so a mix is the same list when it is opened, played and copied to a player. */
+function mixes() {
+  const made = [new Date().toDateString(), P.data.tracks.length, S.state.demo].join();
+  if (P.mixes && P.mixes.made === made) return P.mixes.lists;
+  let kept = null;
+  try { kept = !S.state.demo && JSON.parse(store.get('mixes')); } catch { /* made again below */ }
+  if (!kept || kept.made !== made) {
+    const artists = topArtists(), lists = Array.from({ length: Math.min(4, Math.floor(artists.length / 2)) }, () => []);
+    artists.forEach(({ list }, i) => {
+      const one = lists[i % lists.length];
+      if (one) one.push(...mix([...list]).slice(0, Math.min(10, 50 - one.length)));
+    });
+    kept = { made, lists: lists.map(mix).map(list => list.map(song => song.id)) };
+    if (!S.state.demo) store.set('mixes', JSON.stringify(kept));
+    if (P.from.startsWith('mix/')) P.from = '';   // the queue is yesterday's mix, not the new one with the same number
+  }
+  P.mixes = kept;
+  return kept.lists;
+}
+
+/* What is behind 'artist/…', 'album/…', 'list/…' or 'mix/…': its name and songs, or null when there is nothing (left). */
+function behind(from) {
+  const kind = from.split('/', 1)[0], key = from.slice(kind.length + 1), { playlists, tracks, history } = P.data;
+  const those = test => tracks.filter(test).sort(inAlbum), known = ids => ids.map(id => P.byId.get(id)).filter(Boolean);
+  let name = key, list = [], ours = false;
+  if (kind === 'artist') list = those(song => lead(song) === key);
+  if (kind === 'album') { name = key.split('\n')[0]; list = those(song => albumKey(song) === key); }
+  if (kind === 'list') {
+    const found = playlists.find(one => one.id === key);
+    if (found) { name = listName(found); ours = key === 'liked'; list = known(found.ids); }
+  }
+  if (kind === 'mix') {
+    name = key === 'top' ? t('hmTop') : t('hmMix', { n: key }); ours = true;
+    list = key === 'top' ? known(Object.keys(history.plays).sort((a, b) => history.plays[b] - history.plays[a])).slice(0, 50) : known(mixes()[key - 1] || []);
+  }
+  return list.length ? { from, kind, name, ours, list, href: `#/music/${kind}/${encodeURIComponent(key)}`, art: list.find(song => song.cover) } : null;
+}
+
+const goButton = ({ from, name }) => iconButton('play', '', () => {
+  if (from === P.from && current()) toggle(); else playList(behind(from).list.map(song => song.id), null, from);
+}, { class: 'ico go', 'data-name': name });
+
+function homeTile(found) {
+  return el('div', { class: 'song', 'data-from': found.from }, inPage(found.href, 'song-main',
+    found.from === 'list/liked' ? el('span', { class: 'cover small' }, icon('heart')) : coverBox(found.art, 'small'),
+    el('span', { class: 'song-text' }, el('b', { text: found.name })),
+    el('span', { class: 'level', 'aria-hidden': 'true' }, el('i'), el('i'), el('i'))), goButton(found));
+}
+function homeCard(found, text) {
+  const art = coverBox(found.art, 'wide');
+  if (found.kind === 'mix') art.append(el('span', { class: 'mix-name', text: found.name }));
+  return el('div', { class: 'home-card', 'data-from': found.from }, card(found.href, art, found.kind === 'mix' ? '' : found.name, text), goButton(found));
+}
+
+function homePage() {
+  const { plays, recent } = P.data.history, artists = topArtists(), songsOf = new Set();
+  const last = recent.filter(([id]) => P.byId.has(id) && !songsOf.has(id) && songsOf.add(id)).slice(0, 12).map(([id]) => P.byId.get(id));
+  const tiles = [];
+  // where music was started lately; a song from the whole library or a mix stands for its artist
+  const artistOf = id => P.byId.has(id) && lead(P.byId.get(id)) && 'artist/' + lead(P.byId.get(id));
+  for (const from of [...recent.map(([id, source]) => source || artistOf(id)), 'list/liked',
+    ...artists.map(artist => 'artist/' + artist.name)]) {
+    if (tiles.length === 8) break;
+    const found = from && !tiles.some(tile => tile.from === from) && behind(from);
+    if (found) tiles.push(found);
+  }
+  const made = ['1', '2', '3', '4', ...(Object.keys(plays).length >= 5 ? ['top'] : [])].map(key => behind('mix/' + key)).filter(Boolean);
+  const names = list => [...new Set(list.map(lead).filter(Boolean))].slice(0, 3).join(', ');
+  const row = (title, cards) => cards.length > 0 && el('section', { class: 'home-row' }, el('h2', { text: title }), el('div', { class: 'home-cards' }, cards));
+  const heard = artists.filter(artist => artist.plays).slice(0, 12);
+  return [el('div', { class: 'home-tiles' }, tiles.map(homeTile)),
+    !last.length && tip('point_up', t('hmEmpty'), t('hmEmpty')),
+    row(t('hmMixes'), made.map(found => homeCard(found, names(found.list)))),
+    row(t('hmRecent'), last.map((song, i) => el('button', { class: 'music-card', type: 'button', 'data-song': song.id,
+      onclick: () => playList(last.map(one => one.id), i) }, coverBox(song, 'wide'), el('b', { text: song.title }), el('i', { text: song.artist || t('plUnknown') })))),
+    row(t('hmArtists'), heard.map(artist => homeCard(behind('artist/' + artist.name), songs(artist.list.length)))),
+    recent.length > 0 && el('p', {}, el('button', { class: 'link', type: 'button', text: t('hmForget'), onclick: () => openDialog(
+      el('h2', { text: t('hmForgetQ') }), el('p', { class: 'hint', text: t('hmForgetHint') }), el('div', { class: 'dialog-actions' },
+        dialogButton(t('cancel'), closeDialog), dialogButton(t('hmForgetYes'), async () => {
+          closeDialog();
+          try { P.data.history = await api('music/forget', {}); drawMusic(); } catch (error) { toast(error.message, true); }
+        }, 'primary'))) }))];
 }
 
 function songsPage() {
@@ -713,20 +846,22 @@ function drawNav() {
 
 function drawMusic() {
   const [, , page = '', ...rest] = location.hash.split('/'), key = decodeURIComponent(rest.join('/'));
-  const inside = { album: 'albums', artist: 'artists', list: 'lists' }[page] || page;
+  const inside = { album: 'albums', artist: 'artists', list: 'lists', mix: '' }[page] ?? page;
   const empty = !P.data.tracks.length && page !== 'list' && page !== 'lists';
-  const of = (test, title) => {
-    const list = P.data.tracks.filter(test).sort(inAlbum);
-    return [el('a', { class: 'back', href: `#/music/${inside}`, text: '← ' + (page === 'album' ? t('plAlbums') : t('plArtists')) }),
-      head(title, list, true), listActions(list, title), songRows(list, { numbers: page === 'album' })];
+  P.here = ['album', 'artist', 'list', 'mix'].includes(page) ? `${page}/${key}` : '';
+  if (page === '' && P.drawn !== location.hash) P.search = '';   // Home opens as Home, not as the last search
+  const of = () => {
+    const found = behind(P.here);
+    return [el('a', { class: 'back', href: `#/music/${inside}`, text: '← ' + (page === 'album' ? t('plAlbums') : page === 'mix' ? t('hmHome') : t('plArtists')) }),
+      ...(found ? [head(found.name, found.list, !found.ours), listActions(found.list, found.name), songRows(found.list, { numbers: page === 'album' })]
+        : [el('p', { class: 'empty-list', text: t('plNothing') })])];
   };
   const body = empty || page === 'folders' ? foldersPage : page === 'albums' ? albumsPage : page === 'artists' ? artistsPage
     : page === 'lists' ? listsPage : page === 'list' ? () => listPage(key)
-    : page === 'album' ? () => of(song => albumKey(song) === key, key.split('\n')[0])
-    : page === 'artist' ? () => of(song => lead(song) === key, key) : songsPage;
+    : P.here ? of : page === 'songs' ? songsPage : () => P.search.trim() ? songsPage() : homePage();
   const search = el('input', { class: 'link-input', type: 'search', placeholder: t('plSearch'), 'aria-label': t('plSearch'), value: P.search,
     oninput() { P.search = search.value; content.replaceChildren(...body().flat().filter(Boolean)); } });
-  const tabs = [['', t('plSongs')], ['albums', t('plAlbums')], ['artists', t('plArtists')], ['lists', t('plLists')], ['folders', t('plFolders')]];
+  const tabs = [['', t('hmHome')], ['songs', t('plSongs')], ['albums', t('plAlbums')], ['artists', t('plArtists')], ['lists', t('plLists')], ['folders', t('plFolders')]];
   const scroll = scrollY;
   // The same page drawn again (a song removed from a long list) shows as many rows as before.
   P.least = P.drawn === location.hash ? document.querySelectorAll('.songs > .song').length : 0;
@@ -735,7 +870,7 @@ function drawMusic() {
   document.getElementById('view').replaceChildren(el('div', { class: 'music' }, musicJobCard(),
     el('nav', { class: 'chips', 'aria-label': t('navMusic') }, tabs.map(([id, text]) => el('a', { class: 'chip', href: `#/music/${id}`,
       'aria-current': (empty ? 'folders' : inside) === id ? 'page' : null, text }))),
-    !empty && page === '' && search, content));
+    !empty && (page === '' || page === 'songs') && search, content));
   scrollTo(0, scroll);
   drawPlaying();
 }
@@ -763,6 +898,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   // the song and place from last time, silent until Play
   const ids = (Array.isArray(saved.queue) ? saved.queue : []), entries = ids.map(id => ({ id }));
   const now = entries[saved.place];
+  P.from = typeof saved.from === 'string' ? saved.from : '';
   P.queue = entries.filter(entry => P.byId.has(entry.id));
   const plain = (Array.isArray(saved.plain) ? saved.plain : []).map(place => entries[place]).filter(entry => P.queue.includes(entry));
   P.plain = new Set(plain).size === P.queue.length ? plain : [...P.queue];

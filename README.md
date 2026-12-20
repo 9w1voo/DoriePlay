@@ -71,6 +71,8 @@ The interface is available in English, Ukrainian, Dutch, Russian and Spanish.
 
 Open **Music** at the top of the page and choose the folder with your music (MP3, M4A, FLAC, WAV, OGG and others).
 
+- **Home** shows the artists, albums and songs you played lately, and mixes made from your own files. The listening
+  history stays on your computer, and you can clear it there.
 - Queue, shuffle, repeat, albums, artists, your own playlists, a 10-band equalizer, and lyrics from the file or from an
   `.lrc` file next to it. **Look for lyrics online** (lrclib.net) is off until you switch it on.
 - A playlist link from another service becomes a playlist of your own files: paste it under **Transfer** and choose

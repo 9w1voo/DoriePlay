@@ -67,6 +67,12 @@ class Music:
                 else:
                     songs.create(body.get('name'), self.ids(body.get('add')))
                 return {'playlists': songs.playlists}
+            if name == 'played' and not rest:
+                songs.played(body.get('song'), body.get('from'))
+                return songs.history()
+            if name == 'forget' and not rest:
+                songs.forget_history()
+                return songs.history()
             if name == 'export' and not rest:
                 return self.export(body)
             if name == 'stop' and not rest:
@@ -90,7 +96,7 @@ class Music:
         songs = library.get()
         usual = Path.home() / 'Music'
         return {'key': self.key, 'online': self.online_lyrics(), 'playlists': songs.playlists,
-                'folders': [{'path': folder, 'there': Path(folder).is_dir()} for folder in songs.folders],
+                'history': songs.history(), 'folders': [{'path': folder, 'there': Path(folder).is_dir()} for folder in songs.folders],
                 'usual': str(usual) if not self.app.demo and usual.is_dir() else '',
                 'tracks': [{'id': key, 'kind': Path(track['path']).suffix[1:].lower(), **{field: track[field] for field in
                             ('title', 'artist', 'album', 'album_artist', 'number', 'disc', 'seconds', 'cover')}}

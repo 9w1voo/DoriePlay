@@ -117,6 +117,30 @@ class Files(Case):
         self.assertNotEqual(playlist['ids'], [key])
         self.assertEqual(self.songs.track(playlist['ids'][0])['title'], 'One')
 
+    def test_plays_are_counted_kept_and_follow_a_moved_file(self):
+        keys = self.fill('A - One.wav', 'B - Two.wav')
+        one, two = keys['One'], keys['Two']
+        for song, source in ((one, 'artist/A'), (two, None), (one, 'artist/A'), (two, 'https://example.com'), (two, 'album/X\nB')):
+            self.songs.played(song, source)
+        self.assertEqual(self.songs.history(), {'plays': {one: 2, two: 3},
+                                                'recent': [[two, 'album/X\nB'], [two, ''], [one, 'artist/A']]})
+        with self.assertRaises(ValueError):
+            self.songs.played('0' * 16)
+        (self.files / 'new').mkdir()
+        (self.files / 'A - One.wav').rename(self.files / 'new' / 'A - One.wav')
+        self.songs.scan()
+        again = library.Library(self.home).history()   # read back from the disk
+        moved = next(key for key, song in self.songs.tracks.items() if song['title'] == 'One')
+        self.assertNotEqual(moved, one)
+        self.assertEqual((again['plays'], again['recent'][2]), ({moved: 2, two: 3}, [moved, 'artist/A']))
+        self.songs.plays[one] = 5   # the song was played at its old place once before
+        (self.files / 'new' / 'A - One.wav').rename(self.files / 'A - One.wav')
+        self.songs.scan()
+        self.assertEqual(self.songs.plays, {one: 7, two: 3})
+        self.songs.forget_history()
+        self.assertEqual(library.Library(self.home).history(), {'plays': {}, 'recent': []})
+        self.assertNotIn(moved, (self.home / 'music-history.json').read_text())
+
     def test_folders_are_checked(self):
         self.songs.add_folder(f"'{self.files}'")   # a path dragged into a terminal comes with quotes
         for wrong in ('', 'relative', '/', str(self.home / 'nothing'), str(self.files), None):
@@ -416,6 +440,28 @@ class Http(Case):
         self.assertEqual(self.call('/export', {**wanted, 'device': str(disk)})[0], 200)
         self.assertEqual(self.wait()['result']['added'], 1)
         self.assertTrue((disk / 'Music/Mix/01 - A - One.wav').is_file())
+
+    def test_many_files_asked_at_once_all_arrive(self):
+        gate, seen = threading.Barrier(40), []
+
+        def ask():
+            gate.wait()
+            with contextlib.suppress(OSError):
+                seen.append(self.raw('/player.js')[0])
+        threads = [threading.Thread(target=ask) for _ in range(40)]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join()
+        self.assertEqual(seen, [200] * 40)
+
+    def test_the_listening_history_over_http(self):
+        key = self.fill('A - One.wav')['One']
+        self.app.job = {'state': 'running', 'plan': None}   # a play counts while something else is being done
+        self.assertEqual(self.call('/played', {'song': key, 'from': 'artist/A'}), (200, {'plays': {key: 1}, 'recent': [[key, 'artist/A']]}))
+        self.assertEqual(self.call('/played', {'song': ['x']})[0], 400)
+        self.assertEqual(self.call('')[1]['history']['plays'], {key: 1})
+        self.assertEqual(self.call('/forget', {})[1], {'plays': {}, 'recent': []})
 
     def test_online_lyrics_are_off_until_switched_on(self):
         key = self.fill('A - One.wav')['One']

@@ -1,7 +1,7 @@
 """The user's own music files: folders, tags, covers, lyrics and playlists.
 
-Two files in the data folder: music.json (folders and playlists, the user's choices) and music-index.json (what
-was read from the files; losing it only costs a new scan). A song's id comes from its path, and the page only ever
+Three files in the data folder: music.json (folders and playlists, the user's choices), music-index.json (what was
+read from the files; losing it only costs a new scan) and music-history.json (what was listened to). A song's id comes from its path, and the page only ever
 sends ids, never paths. Nothing here goes to the network except `online_lyrics`, and only when the user switched
 it on.
 """
@@ -26,6 +26,7 @@ LIKED = 'liked'   # the playlist behind the heart button; always there, its name
 NUMBER = re.compile(r'^(?:\d{1,3}[.)]\s*|\d{1,3}\s*[-_]\s+|0\d[\s_-]+)')   # "01. Song", "7 - Song", "03 Song"
 STAMP = re.compile(r'\[(\d{1,3}):(\d{1,2}(?:[.:]\d{1,3})?)\]')
 LRCLIB = 'https://lrclib.net/api/get'
+SOURCE = re.compile(r'(artist|album|list)/.{1,1000}', re.DOTALL)   # where a song was started from, as in the page's address
 _library = None
 
 
@@ -120,6 +121,11 @@ class Library:
         if not self.playlist(LIKED):
             self.playlists.insert(0, {'id': LIKED, 'name': '', 'ids': []})
         self.tracks = _read(self.index_file)
+        self.history_file = Path(folder) / 'music-history.json'
+        history = _read(self.history_file)
+        # how often each song was played, and the last plays, newest first: [song, source or '']
+        self.plays = {key: n for key, n in (history.get('plays') or {}).items() if isinstance(n, int)}
+        self.recent = [one for one in history.get('recent') or [] if isinstance(one, list) and len(one) == 2 and all(isinstance(part, str) for part in one)]
         self._words = (None, {})      # (the tracks it was built from, word -> ids)
         self._online = {}             # lyrics from LRCLIB, for this run only
 
@@ -192,6 +198,12 @@ class Library:
             for playlist in self.playlists:
                 playlist['ids'] = [moved.get(key, key) for key in playlist['ids']]
             self.save()
+            plays = Counter()   # a file that came back to an old place joins the plays it had there
+            for key, n in self.plays.items():
+                plays[moved.get(key, key)] += n
+            self.plays = dict(plays)
+            self.recent = [[moved.get(key, key), source] for key, source in self.recent]
+            self.save_history()
 
     def track(self, key):
         found = self.tracks.get(key) if isinstance(key, str) else None
@@ -269,6 +281,27 @@ class Library:
                 del playlist['ids'][remove]
             self.save()
             return playlist
+
+    # --- what was listened to: only on this computer ---------------------------------------------
+
+    def played(self, key, source=''):
+        self.track(key)
+        source = source if isinstance(source, str) and SOURCE.fullmatch(source) else ''
+        with self.lock:
+            self.plays[key] = self.plays.get(key, 0) + 1
+            self.recent = [[key, source], *(one for one in self.recent if one != [key, source])][:200]
+            self.save_history()
+
+    def forget_history(self):
+        with self.lock:
+            self.plays, self.recent = {}, []
+            self.save_history()
+
+    def history(self):
+        return {'plays': self.plays, 'recent': self.recent}
+
+    def save_history(self):
+        _save(self.history_file, self.history())
 
     # --- lyrics --------------------------------------------------------------------------------
 

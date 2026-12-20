@@ -415,6 +415,7 @@ class DemoSwitch(ServerCase):
         self.assertEqual(dorieplay.CACHE.parent, self.app.plans.parent)   # the real cache is left alone
         self.assertEqual({Path(folder['path']).parent for folder in self.call('/api/music')[1]['folders']},
                          {self.app.plans.parent})   # invented songs, never the user's own
+        self.assertEqual(library.get().history_file.parent, self.app.plans.parent)   # and the user's own history stays theirs
         self.assertEqual([disk['name'] for disk in self.call('/api/music/devices')[1]['devices']], ['MP3 PLAYER'])
         self.assertEqual(self.call('/api/demo', {})[1]['demo'], True)   # a second press changes nothing
 

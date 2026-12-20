@@ -36,7 +36,9 @@
         Answers older than 30 days are not used again and are removed the next time the program searches.</li>
       <li>If you use Music: the folders you chose, your own playlists, and a list of the songs in those folders
         (title, artist, album, length and where the file is). Your music files are only read, and never sent anywhere.</li>
-      <li>In your browser, the page remembers only your chosen language and look (light or dark), whether you hid the tips, that it has greeted you once, and for Music the volume, the equalizer and the queue. The program’s own window keeps the same, plus the cookies a player sets when you press “Listen”, in its own web storage: the <code>webview</code> folder in the data folder on Windows, the system’s web storage for the program on the Mac (<code>~/Library/WebKit</code>).</li>
+      <li>If you use Music: how many times each song was played, and up to 200 of the latest songs with the artist, album or playlist
+        they were started from (<code>music-history.json</code>), so that its Home page can show them. They are never sent anywhere; “Clear the listening history” on that page deletes them.</li>
+      <li>In your browser, the page remembers only your chosen language and look (light or dark), whether you hid the tips, that it has greeted you once, and for Music the volume, the equalizer, the queue and today’s mixes. The program’s own window keeps the same, plus the cookies a player sets when you press “Listen”, in its own web storage: the <code>webview</code> folder in the data folder on Windows, the system’s web storage for the program on the Mac (<code>~/Library/WebKit</code>).</li>
       <li><b>A start-up log</b>, <code>startup.log</code>, only when the program cannot start: the error, without song names, keys or links. If the data folder cannot be written, the log goes to the system’s temporary folder as <code>dorieplay-startup.log</code> instead, and stays there until the system or you clear that folder.</li>
     </ul>
 

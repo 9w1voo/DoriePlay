@@ -511,6 +511,7 @@ def make_handler(app, port):
 
 class _Server(signin.ExclusiveBind, ThreadingHTTPServer):
     """On Windows a second copy must not share the port (see signin.ExclusiveBind)."""
+    request_queue_size = 128   # with the usual 5, macOS resets some of the files and covers a page asks for at once
 
 
 def serve(app, port=0):
@@ -531,6 +532,7 @@ def use_demo():
     music = library.Library(scratch)
     music.add_folder(scratch / 'music')
     music.scan()
+    fake.make_history(music)
     player = scratch / 'MP3 PLAYER'
     player.mkdir()
     library._library = music
