@@ -266,8 +266,9 @@ class TestRelay(Base):
         for sock in quiet:
             sock.close()
         for _ in range(40):
-            if self.call(port)[0] == 200:
-                break
+            with contextlib.suppress(ConnectionError):   # still turned away: the closed ones are not noticed at once
+                if self.call(port)[0] == 200:
+                    break
             time.sleep(0.05)
         else:
             self.fail('the connections were never given back')

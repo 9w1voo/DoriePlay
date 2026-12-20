@@ -338,6 +338,7 @@ class Export(Case):
         made = self.disk / 'Music/Mix/01 - A - One.mp3'
         self.assertIn(made.read_bytes()[:3], (b'ID3', b'\xff\xfb\x50', b'\xff\xf3\x40', b'\xff\xe3\x18'))
 
+    @unittest.skipIf(os.name == 'nt', 'the Mac part; a folder cannot be made read-only with chmod on Windows')
     def test_only_removable_disks_are_offered(self):
         volumes = self.home / 'Volumes'
         for name in ('PLAYER', 'Backup', 'Installer'):
