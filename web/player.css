@@ -9,14 +9,13 @@
 
 /* a fourth tile beside the three services: the user's own files */
 .tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-.tile .svc-name { font-size: 20px; line-height: 1.1; }
 
 .has-player .view { padding-bottom: calc(var(--bar) + 140px); }
 .has-player .apply-bar { bottom: var(--bar); }
 .has-player .toast { bottom: calc(var(--bar) + 24px); }
 .own-name { font: 700 1.2rem/1.25 var(--font); overflow-wrap: anywhere; }
 h1.own-name { font-size: clamp(1.5rem, 3.6vw, 2.2rem); }
-.pixel-name { font: 400 40px/1.05 Pixelify, var(--font); letter-spacing: 0; }
+.pixel-name { font: 400 40px/1.05 "Dorie Pixel", var(--font); letter-spacing: 0; }
 
 /* --- icons and sliders --- */
 .ico { position: relative; display: inline-flex; align-items: center; justify-content: center; flex: none; width: 40px; height: 40px; padding: 0; border: 0; background: none; color: var(--muted); cursor: pointer; }

@@ -6,21 +6,20 @@
    Two voices, as on the site. The pixel font is the game: headings, buttons, counters, the mascot's words, and only
    texts that come from i18n.js, never a playlist or song name (any script; the font has Latin and Cyrillic only).
    The plain font is everything that is read: song rows, hints, fields.
-   One grid: Pixelify's pixel is 1/10 of its size, so pixel type is 20, 30 or 40 px and never fluid; the mascot is
+   One grid: a square of the font is 1/20 of its size, so pixel type is 20, 40 or 60 px and never fluid (30 px on
+   phones only: their screens are dense enough); a text shadow is one square, or it fills the letters. The mascot is
    24 squares wide, so his width is a multiple of 24.
-   The font files are Pixelify Sans 400 with ONE change of ours (18 Dec 2026): the capital C and the Cyrillic С had
-   a one-pixel notch and read as O at 20 px («Створити» looked like «Отворити»); the notch is three pixels now.
-   Licence OFL, web/pixelify-OFL.txt. Nothing is loaded from other sites.
+   The font is our own, "Dorie Pixel": every letter is drawn in packaging/pixel_font.py (20 Dec 2026; Pixelify Sans
+   before it had half as many squares per letter and was hard to read). Nothing is loaded from other sites.
    Brand rule: no fish, ocean or cartoon-blue imagery; no Spotify green or YouTube red as our colour.
    Speed: nothing is blurred; a 500-song list is plain blocks. */
 
-@font-face { font-family: Pixelify; font-weight: 400; font-display: swap; src: url(/pixelify-latin.woff2) format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+2000-206F, U+20AC; }
-@font-face { font-family: Pixelify; font-weight: 400; font-display: swap; src: url(/pixelify-cyrillic.woff2) format("woff2"); unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116; }
+@font-face { font-family: "Dorie Pixel"; font-weight: 400; font-display: swap; src: url(/dorie-pixel.woff2) format("woff2"); }
 
 :root {
   --font: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
-  --pixel: 400 20px/1.2 Pixelify, system-ui, sans-serif;
+  --pixel: 400 20px/1.2 "Dorie Pixel", system-ui, sans-serif;
   --pad: 14px; --width: 1040px;
   /* the mascot's palette, the same values as on the site */
   --ink: #1b1530; --deep: #3c3489; --violet: #7f77dd; --orange: #f0997b; --shade: #b8603f; --pink: #ed93b1; --dark: #0c0817;
@@ -49,11 +48,11 @@ body {
   margin: 0; background: var(--bg) radial-gradient(var(--dot) 2px, transparent 2px) 0 0 / 24px 24px; color: var(--text);
   font: 16px/1.5 var(--font);
 }
-h1, h2, h3 { margin: 0; }
+h1, h2, h3 { margin: 0; text-wrap: balance; }
 h1 { font: 700 clamp(1.7rem, 4.2vw, 2.7rem)/1.12 var(--font); letter-spacing: -0.02em; }   /* a playlist's own name: plain */
-.hero h1 { font: 400 40px/1.05 Pixelify, var(--font); letter-spacing: 0; text-shadow: 4px 4px 0 var(--rule); }
-h2 { font: 400 30px/1.1 Pixelify, var(--font); }
-.home > section > h2 { text-shadow: 3px 3px 0 var(--rule); }
+.hero h1 { font: 400 60px/1 "Dorie Pixel", var(--font); letter-spacing: 0; text-shadow: 3px 3px 0 var(--rule); }
+h2 { font: 400 40px/1.05 "Dorie Pixel", var(--font); }
+.home > section > h2 { text-shadow: 2px 2px 0 var(--rule); }
 h3 { font: var(--pixel); }
 p { margin: 0; }
 b { font-weight: 600; }
@@ -140,7 +139,7 @@ textarea.link-input { display: block; resize: none; line-height: 1.45; }
 .tile[aria-pressed="true"] { border-color: var(--accent); }
 .tile:disabled { cursor: not-allowed; }
 .tile:disabled .svc-name { opacity: 0.4; text-decoration: line-through; }
-.svc-name { font: 400 30px/1 Pixelify, var(--font); }   /* YouTube's name in our own font, never its logo */
+.svc-name { font: var(--pixel); }   /* YouTube's name in our own font, never its logo */
 /* Spotify full logo: 110 px wide, so its icon is 30 px tall and the clear space (half of it) is 15 px. */
 .tile .sp-mark, .conn-name .sp-mark { padding: 15px; }
 .tile .sp-mark img, .conn-name .sp-mark img { width: 110px; }
@@ -182,7 +181,7 @@ textarea.link-input { display: block; resize: none; line-height: 1.45; }
 /* the counters: a score in the pixel font, coloured by what it counts */
 .stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .stat { display: grid; gap: 4px; padding: 12px 16px; border: 2px solid var(--thin); background: var(--panel); }
-.stat b { font: 400 40px/1 Pixelify, var(--font); color: var(--tone); }
+.stat b { font: 400 40px/1 "Dorie Pixel", var(--font); color: var(--tone); }
 .stat span { color: var(--muted); font-size: 0.86rem; }
 button.stat { text-align: left; cursor: pointer; }
 button.stat:hover { border-color: var(--violet); }
@@ -238,7 +237,7 @@ button.stat:hover { border-color: var(--violet); }
 .apply-bar > span { flex: 1 1 200px; font-weight: 500; }
 
 .job-wait { color: var(--muted); }
-.job-count { font: 400 30px/1.1 Pixelify, var(--font); font-variant-numeric: tabular-nums; }
+.job-count { font: 400 40px/1.05 "Dorie Pixel", var(--font); font-variant-numeric: tabular-nums; }
 .job-line { color: var(--muted); font-size: 0.88rem; min-height: 1.4em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .job.bad { border-color: var(--ask); }
 .signin { display: grid; gap: 10px; justify-items: start; }
@@ -324,5 +323,5 @@ button.stat:hover { border-color: var(--violet); }
 .tips-toggle { display: flex; background: none; border: 0; padding: 8px; cursor: pointer; }
 .tips-toggle .mascot { width: 24px; height: 23px; }
 .tips-toggle[aria-pressed="false"] .mascot { opacity: 0.35; filter: grayscale(1); }
-@media (max-width: 600px) { .tip .mascot { width: 48px; height: 46px; } .hero h1 { font-size: 30px; text-shadow: 3px 3px 0 var(--rule); } }
+@media (max-width: 600px) { .tip .mascot { width: 48px; height: 46px; } h2, .job-count { font-size: 30px; } .hero h1 { font-size: 40px; text-shadow: 2px 2px 0 var(--rule); } }
 @media (min-width: 601px) { .hero .tip .mascot { width: 96px; height: 92px; } }

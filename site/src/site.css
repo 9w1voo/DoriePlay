@@ -1,15 +1,14 @@
 /* "Pixel": the look Ivan picked on 15 Dec 2026. Colours are the mascot's own (design/mascot/poses.json).
    Two voices. The pixel font is the game: headings, buttons, labels, the mascot's words. The plain font is
    everything that is read: text, song rows, answers.
-   One grid. Pixelify's own pixel is 1/10 of its size at weight 400, so pixel type is 20, 30, 40, 60 or 80 px and
+   One grid. A square of the font (packaging/pixel_font.py) is 1/20 of its size, so pixel type is 20, 40, 60 or 80 px (30 on phones) and
    never fluid; the mascot is 24 squares wide, so his width is a multiple of 24; borders and shadows are 4 px. */
-@font-face { font-family: Pixelify; font-weight: 400; font-display: swap; src: url(./fonts/pixelify-sans-latin-400-normal.woff2) format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+2000-206F, U+20AC; }
-@font-face { font-family: Pixelify; font-weight: 400; font-display: swap; src: url(./fonts/pixelify-sans-cyrillic-400-normal.woff2) format("woff2"); unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116; }
+@font-face { font-family: "Dorie Pixel"; font-weight: 400; font-display: swap; src: url(./fonts/dorie-pixel.woff2) format("woff2"); }
 
 :root {
   --ink: #1b1530; --deep: #3c3489; --violet: #7f77dd; --orange: #f0997b; --shade: #b8603f; --pink: #ed93b1;
   --text: #fff; --soft: #d9d5f5; --dark: #0c0817;
-  --pixel: 400 20px/1.2 Pixelify, ui-monospace, Menlo, monospace;
+  --pixel: 400 20px/1.2 "Dorie Pixel", ui-monospace, Menlo, monospace;
   --plain: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --pad: 20px;
   --edge: 4px solid var(--text);
@@ -33,7 +32,7 @@ nav a:hover { color: var(--orange); }
 
 /* hero */
 .hero { display: grid; gap: 32px; align-items: center; padding-block: 8px 56px; }
-h1 { font-size: 40px; line-height: 1; text-shadow: 4px 4px 0 var(--deep); }
+h1 { font-size: 40px; line-height: 1; text-shadow: 2px 2px 0 var(--deep); }
 h1 em { display: block; font-style: normal; color: var(--orange); }
 .sub { max-width: 34ch; margin: 20px 0 24px; }
 .btn { display: inline-flex; align-items: center; min-height: 56px; padding: 0 24px; background: var(--orange); color: var(--ink); text-decoration: none; box-shadow: 4px 4px 0 var(--shade); }
@@ -68,7 +67,7 @@ h1 em { display: block; font-style: normal; color: var(--orange); }
 .hud.on, .walker.on { visibility: visible; }
 .stop { display: grid; gap: 16px; justify-items: start; padding-block: 56px; }
 .tag { padding: 4px 12px; background: var(--deep); text-transform: uppercase; letter-spacing: 0.05em; }
-h2 { font-size: 30px; line-height: 1.1; text-shadow: 3px 3px 0 var(--deep); }
+h2 { font-size: 30px; line-height: 1.1; text-shadow: 2px 2px 0 var(--deep); }
 .text { max-width: 40ch; }
 
 /* the pictures: small pieces of the program, so they use its plain letters */
@@ -112,7 +111,6 @@ footer { padding-block: 24px 104px; font-size: 14px; }
 .chat::backdrop { background: rgb(12 8 23 / 0.7); }
 .chat-body { padding: 16px 20px 20px; }
 .chat-head { display: flex; align-items: start; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
-.chat h2 { font-size: 30px; }
 .chat-head button { flex: none; display: grid; place-items: center; width: 44px; height: 44px; border: 0; background: var(--deep); color: var(--text); cursor: pointer; }
 details { border-top: 2px solid var(--deep); }
 summary { display: flex; align-items: center; min-height: 48px; padding: 8px 0; color: var(--text); font-weight: 600; cursor: pointer; list-style: none; }
@@ -137,8 +135,8 @@ details p { padding: 0 0 16px; font-size: 16px; }
   :root { --pad: 40px; }
   nav { display: flex; }
   .hero { grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr); padding-block: 40px 96px; }
-  h1 { font-size: 60px; text-shadow: 6px 6px 0 var(--deep); }
-  h2 { font-size: 40px; text-shadow: 4px 4px 0 var(--deep); }
+  h1 { font-size: 60px; text-shadow: 3px 3px 0 var(--deep); }
+  h2 { font-size: 40px; }
   .scene .mascot { width: 192px; }
   .path { width: 432px; }
   .ask { visibility: visible; }
@@ -156,7 +154,7 @@ details p { padding: 0 0 16px; font-size: 16px; }
   .stop > .card, .stop > .side { grid-column: 2; grid-row: 1 / span 3; align-self: start; }
 }
 @media (min-width: 1100px) {
-  h1 { font-size: 80px; text-shadow: 8px 8px 0 var(--deep); }
+  h1 { font-size: 80px; text-shadow: 4px 4px 0 var(--deep); }
 }
 @media (prefers-reduced-motion: reduce) {
   .mascot.hop, .field::after { animation: none; }

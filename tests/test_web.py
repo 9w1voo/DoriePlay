@@ -3,6 +3,7 @@
 Run from the project folder:  python -m unittest discover tests
 """
 import re
+import runpy
 import unittest
 from pathlib import Path
 
@@ -47,6 +48,11 @@ class Texts(unittest.TestCase):
             forms = re.search(r'songs: \{([^}]*)\}', body)
             self.assertIsNotNone(forms, code)
             self.assertIn('other:', forms.group(1), code)
+
+    def test_the_pixel_font_has_every_character_of_the_texts(self):
+        font = runpy.run_path(str(WEB.parent / 'packaging' / 'pixel_font.py'))
+        glyphs = font['draw']()
+        self.assertEqual({char: name for char, name in font['used']().items() if char not in glyphs and char not in font['SYSTEM']}, {})
 
     def test_every_text_the_page_asks_for_exists(self):
         english = languages()['en'][0]

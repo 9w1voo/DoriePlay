@@ -37,9 +37,7 @@ STATIC = {'/': ('index.html', 'text/html'), '/app.css': ('app.css', 'text/css'),
           '/app.js': ('app.js', 'text/javascript'), '/i18n.js': ('i18n.js', 'text/javascript'),
           '/mascot.js': ('mascot.js', 'text/javascript'),
           '/player.js': ('player.js', 'text/javascript'), '/player.css': ('player.css', 'text/css'),
-          # the pixel font of the start heading (OFL, web/pixelify-OFL.txt)
-          '/pixelify-latin.woff2': ('pixelify-latin.woff2', 'font/woff2'),
-          '/pixelify-cyrillic.woff2': ('pixelify-cyrillic.woff2', 'font/woff2'),
+          '/dorie-pixel.woff2': ('dorie-pixel.woff2', 'font/woff2'),   # our own font: packaging/pixel_font.py
           '/logo.svg': ('logo.svg', 'image/svg+xml'), '/soundcloud-white.png': ('soundcloud-white.png', 'image/png'),
           '/soundcloud-black.png': ('soundcloud-black.png', 'image/png'),
           '/spotify-white.svg': ('spotify-white.svg', 'image/svg+xml'),
