@@ -39,7 +39,7 @@ h1 em { display: block; font-style: normal; color: var(--orange); }
 .btn:hover { transform: translate(2px, 2px); box-shadow: 2px 2px 0 var(--shade); }
 .btn:active { transform: translate(4px, 4px); box-shadow: none; }
 .downloads { display: flex; flex-wrap: wrap; gap: 16px; }
-.soon { margin-top: 16px; font-size: 15px; }
+.needs { max-width: 44ch; margin-top: 16px; font-size: 15px; }
 
 .scene { display: grid; grid-template-columns: 1fr auto 1fr; align-items: end; gap: 8px; }
 .scene .mascot { width: 120px; }
@@ -98,7 +98,8 @@ h2 { font-size: 30px; line-height: 1.1; text-shadow: 2px 2px 0 var(--deep); }
 /* the end */
 .final { display: grid; justify-items: center; align-content: center; gap: 16px; min-height: 80svh; padding-block: 72px; text-align: center; }
 .final .mascot { width: 144px; }
-.final .soon { margin: 0; }
+.final .downloads { justify-content: center; }
+.final .needs { margin: 0; }
 footer { padding-block: 24px 104px; font-size: 14px; }
 
 /* ready-made answers */

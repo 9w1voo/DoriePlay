@@ -6,8 +6,8 @@ export const GITHUB = 'https://github.com/9w1voo/DoriePlay'
 export const PRIVACY = 'privacy.html'
 export const SERVICES = ['Spotify', 'YouTube', 'SoundCloud']
 
-// No public download exists yet; an entry becomes a button when it gets an href.
-export const DOWNLOADS: { name: string; href?: string }[] = [{ name: 'Mac' }, { name: 'Windows' }]
+// Each page starts the download by itself (#get) and shows the first start: the programs are not signed yet.
+export const DOWNLOADS = [{ name: 'Mac', href: 'mac.html#get' }, { name: 'Windows', href: 'windows.html#get' }]
 
 // said twice (the data stop and the chat), so both always agree with the privacy policy ("In short")
 const RUNS = 'Dorie Play runs on your computer and talks to the music services directly.'
@@ -21,10 +21,9 @@ export const copy = {
     // not the approved line of design/2026-11-16-mascot-copy.md ("Hi! I move playlists between music apps — and check
     // every song."): next to the title and the text under it that said the same thing a third time (Codex, 18 Dec 2026)
     hello: 'Hi! I catch the live cuts and covers that sneak into your playlist.',
-    how: 'See how it works',
   },
-  soon: 'Coming soon for',
-  today: ['Today it runs from', 'the code on GitHub'],
+  get: 'Download for',
+  needs: 'Free for personal use. For Macs with Apple silicon (M1 or newer) and for Windows 10 or 11.',
   level: 'Level',
   levels: [
     {
@@ -76,7 +75,7 @@ export const copy = {
     points: ['No accounts', 'No analytics', 'No ads'],
     link: 'Read the privacy policy',
   },
-  final: { title: 'Ready to move?', text: 'Free for personal use.' },
+  final: { title: 'Ready to move?' },
   footer: 'Dorie Play is independent and not affiliated with Spotify, YouTube, SoundCloud or Deezer.',
   chat: {
     open: 'Ask me',
@@ -87,7 +86,8 @@ export const copy = {
       ['What does Dorie Play do?', 'It moves a playlist from one music app to another. First it finds every song, then you check the matches, then it makes the new playlist.'],
       ['Which apps does it work with?', 'Spotify, YouTube and SoundCloud, in any direction. You can also move public Deezer playlists and plain song lists into them.'],
       ['Is it free?', 'Yes, for personal use.'],
-      ['How do I get it?', 'Today you run it from the code on GitHub: the README shows how, and its demo needs no keys. Programs for Mac and Windows are on the way.'],
+      ['How do I get it?', 'Press Download for Mac or Download for Windows on this page. It works on Macs with Apple silicon (M1 or newer) and on Windows 10 or 11. Its demo needs no keys.'],
+      ['Why does my computer warn me?', 'Dorie Play isn’t signed by Apple or Microsoft yet, so the first start takes an extra step. The download page shows it. The code is public on GitHub.'],
       ['Do I need keys?', 'For Spotify and YouTube, yes: your own free key. The program shows how to get each one. SoundCloud only asks you to sign in, and public Deezer playlists need nothing.'],
       ['Do I need Spotify Premium?', 'To connect Spotify, yes: the key has to belong to a Premium account. Without one you can still paste the songs of a Spotify playlist as a list and move them somewhere else.'],
       ['Why check every song?', 'Song names can fool a search: remixes, live versions, covers. Sure matches are ticked for you; you only look at the doubtful ones.'],

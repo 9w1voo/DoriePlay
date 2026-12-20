@@ -17,8 +17,9 @@
     </header>
 
     <h1>Dorie Play for the Mac</h1>
-    <p>For Macs with Apple silicon (M1 or newer). Dorie Play is not yet signed by Apple, so the first start
-      takes two extra steps. The exact wording differs a little between macOS versions.</p>
+    <p>For Macs with Apple silicon (M1 or newer), macOS 11 or newer. Dorie Play is not yet signed by Apple, so the
+      first start takes two extra steps. The exact wording differs a little between macOS versions.</p>
+    <p><a class="btn" id="file" href="https://github.com/9w1voo/DoriePlay/releases/latest/download/DoriePlay-mac.dmg">Download DoriePlay-mac.dmg</a></p>
 
     <h2>1. Install</h2>
     <p>Open <code>DoriePlay-mac.dmg</code> and drag Dorie Play into Applications.</p>
@@ -37,5 +38,9 @@
       Not affiliated with Spotify, YouTube, Google, SoundCloud or Deezer.
     </footer>
   </div>
+  <script>
+    // the buttons on the first page lead to #get: start at once, but not again on a reload
+    if (location.hash === '#get') { history.replaceState(null, '', location.pathname); location.href = document.getElementById('file').href }
+  </script>
 </body>
 </html>

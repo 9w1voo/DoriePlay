@@ -18,6 +18,14 @@ and nothing is sent to anyone except the music services themselves.
 
 > Not affiliated with Spotify, YouTube, Google, SoundCloud or Deezer. The screenshots show the built-in demo with an invented playlist.
 
+## Download
+
+[**Mac**](https://dorieplay.com/mac.html#get) (Apple silicon, macOS 11 or newer) ·
+[**Windows**](https://dorieplay.com/windows.html#get) (10 or 11, 64-bit)
+
+The program opens in its own window and needs no Python. It is not signed by Apple or Microsoft yet, so the first start
+takes an extra step; the download page shows it. Or run it from the code, as below.
+
 ## What you need (read this first)
 
 Dorie Play runs on your own computer. Spotify and YouTube need **your own** free API keys; SoundCloud needs only your

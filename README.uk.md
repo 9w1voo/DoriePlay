@@ -4,6 +4,10 @@
 
 ![Екран перевірки: кожна пісня поруч зі знайденим збігом](docs/review.png)
 
+**Завантажити:** [Mac](https://dorieplay.com/mac.html#get) (Apple silicon, macOS 11 або новіша) ·
+[Windows](https://dorieplay.com/windows.html#get) (10 або 11, 64-біт). Програма ще не підписана Apple і Microsoft, тож
+перший запуск має зайвий крок: його показано на сторінці завантаження.
+
 Платформи: **Spotify**, **YouTube**, **SoundCloud**, у будь-якому напрямку. Звідки ще можна: публічні
 плейлисти **Deezer** (ключ не потрібен; переносити в Deezer не можна — нових ключів Deezer не видає).
 Звідки — визначається за посиланням. Куди — параметр `--to spotify|youtube|soundcloud`;

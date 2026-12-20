@@ -43,18 +43,13 @@ const Icon = ({ name }: { name: keyof typeof ICONS }) => (
   </svg>
 )
 
-// Platforms with a download become buttons; the rest are one quiet line.
-function Platforms() {
-  const ready = DOWNLOADS.filter((d) => d.href)
-  const soon = DOWNLOADS.filter((d) => !d.href).map((d) => d.name)
+function Downloads() {
   return (
     <>
-      {ready.length > 0 && (
-        <ul className="downloads">
-          {ready.map(({ name, href }) => <li key={name}><a className="btn" href={href}>{name}</a></li>)}
-        </ul>
-      )}
-      {soon.length > 0 && <p className="soon">{copy.soon} {new Intl.ListFormat('en').format(soon)}. {copy.today[0]} <a href={GITHUB}>{copy.today[1]}</a>.</p>}
+      <ul className="downloads">
+        {DOWNLOADS.map(({ name, href }) => <li key={name}><a className="btn" href={href}>{copy.get} {name}</a></li>)}
+      </ul>
+      <p className="needs">{copy.needs}</p>
     </>
   )
 }
@@ -187,8 +182,7 @@ export function App() {
           <div>
             <h1>{copy.hero.title[0]}<em>{copy.hero.title[1]}</em></h1>
             <p className="sub">{copy.hero.sub}</p>
-            <a className="btn" href="#how">{copy.hero.how}</a>
-            <Platforms />
+            <Downloads />
           </div>
           <div className="scene">
             <p className="bubble">{copy.hero.hello}</p>
@@ -232,8 +226,7 @@ export function App() {
         <section className="wrap final">
           <Mascot pose="celebrate" />
           <h2>{copy.final.title}</h2>
-          <p className="text">{copy.final.text}</p>
-          <Platforms />
+          <Downloads />
         </section>
       </main>
 

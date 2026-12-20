@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Dorie Play for Windows — how to open it</title>
+  <meta name="description" content="How to install Dorie Play on Windows and open it the first time.">
+  <link rel="canonical" href="https://dorieplay.com/windows.html">
+  <link rel="icon" href="logo.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/src/site.css">
+</head>
+<body>
+  <div class="wrap policy">
+    <header class="top">
+      <a class="brand" href="./"><img src="logo.svg" alt="" width="40" height="40">Dorie Play</a>
+      <nav><a href="./">Home</a><a href="privacy.html">Privacy</a></nav>
+    </header>
+
+    <h1>Dorie Play for Windows</h1>
+    <p>For Windows 10 and 11, 64-bit. Dorie Play is not yet signed, so Windows warns you before the first start.
+      The exact wording differs a little between Windows versions and browsers.</p>
+    <p><a class="btn" id="file" href="https://github.com/9w1voo/DoriePlay/releases/latest/download/DoriePlay-windows.exe">Download DoriePlay-windows.exe</a></p>
+
+    <h2>1. Keep the file</h2>
+    <p>If the browser says the file is not commonly downloaded, open its menu (⋯) and choose <b>Keep</b>.</p>
+    <h2>2. Install</h2>
+    <p>Open <code>DoriePlay-windows.exe</code>. If Windows says it protected your PC, press <b>More info</b> and then
+      <b>Run anyway</b>. The installer needs no administrator password and adds Dorie Play to the Start menu.</p>
+    <p>On some new PCs a setting called Smart App Control blocks every unsigned program and has no “Run anyway”. Dorie
+      Play cannot be installed there yet; please leave that protection on.</p>
+    <h2>After that</h2>
+    <p>Dorie Play opens like any other program. To update, close it and run the new installer. Your keys, sign-ins and
+      plans are kept in <code>%APPDATA%\Dorie Play</code> and stay when you update or remove the program. Read the
+      <a href="privacy.html">privacy policy</a>.</p>
+
+    <footer>
+      Dorie Play is source-available under the PolyForm Noncommercial License 1.0.0.
+      Not affiliated with Spotify, YouTube, Google, SoundCloud or Deezer.
+    </footer>
+  </div>
+  <script>
+    // the buttons on the first page lead to #get: start at once, but not again on a reload
+    if (location.hash === '#get') { history.replaceState(null, '', location.pathname); location.href = document.getElementById('file').href }
+  </script>
+</body>
+</html>

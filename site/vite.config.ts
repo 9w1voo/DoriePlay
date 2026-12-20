@@ -5,6 +5,6 @@ import { defineConfig } from 'vite'
 export default defineConfig({
   base: './',
   plugins: [react()],
-  build: { license: { fileName: 'licenses.md' }, rollupOptions: { input: ['index.html', 'privacy.html', 'mac.html'] } },
+  build: { license: { fileName: 'licenses.md' }, rollupOptions: { input: ['index.html', 'privacy.html', 'mac.html', 'windows.html'] } },
   server: { host: '127.0.0.1', port: 8790, strictPort: true },
 })
