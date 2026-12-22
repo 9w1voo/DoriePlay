@@ -64,6 +64,7 @@ def client():
     from google.auth.transport.requests import Request
     from google.auth.exceptions import RefreshError
     from googleapiclient.discovery import build
+    from oauthlib.oauth2 import OAuth2Error
     scopes = ['https://www.googleapis.com/auth/youtube.force-ssl']
     token = TOKEN_FILE
     creds = Credentials.from_authorized_user_file(str(token), scopes) if token.exists() else None
@@ -89,6 +90,8 @@ def client():
         except WSGITimeoutError as error:
             raise PermissionError(f'YouTube sign-in was not finished within {signin.TIMEOUT // 60} minutes. '
                                   'Start again and finish signing in in the browser on this computer.') from error
+        except OAuth2Error as error:   # Cancel on Google's page; its own text is a bare "(access_denied) "
+            raise PermissionError(f'{LABEL} sign-in failed: {error.error}') from error
         print(f'Signed in to {LABEL}.')
     token.touch(mode=0o600, exist_ok=True)
     token.chmod(0o600)

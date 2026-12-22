@@ -2,7 +2,7 @@
 
   plan    read a playlist and search each song on the other platform (changes nothing)
   review  list songs that need a decision, with links to every candidate
-  apply   create a playlist from the approved matches (private on YouTube and SoundCloud; Spotify makes it public)
+  apply   create a playlist from the approved matches (private where the service allows it; Spotify makes it public)
 """
 import argparse
 import hashlib
@@ -24,6 +24,7 @@ CACHE_DAYS = 30   # YouTube's API policy: stored API data is refreshed or delete
 KEEP = 10         # candidates kept per song in the plan (best first)
 _settings_lock = threading.Lock()
 SONGBASE = 'https://base.dorieplay.com'   # the song base everyone uses unless switched off
+SESSION_ONLY = {'soundcloud': 'SoundCloud', 'audius': 'Audius'}   # their terms: song details only for the session (clear_details)
 
 
 def save(path, data):
@@ -88,7 +89,7 @@ def load(path):
     return plan
 
 
-# What a SoundCloud track tells about itself; SoundCloud's terms allow keeping it only for the session.
+# What a track of a SESSION_ONLY service tells about itself.
 SOURCE_FIELDS = ('title', 'artists', 'source_title', 'isrc', 'uploader', 'source_url')
 
 
@@ -98,9 +99,15 @@ def describe(track):
     return f"{', '.join(track.get('artists') or [])} — {track.get('title')}"
 
 
-def clear_soundcloud(plan):
-    """After a clean transfer a plan that involves SoundCloud keeps ids only (changes and returns the plan)."""
-    if plan.get('to') == 'soundcloud':
+def kept_from(plan):
+    """The name of the plan's SESSION_ONLY service ('SoundCloud'), or None."""
+    return next((SESSION_ONLY[name] for name in (plan.get('to'), plan.get('from')) if name in SESSION_ONLY), None)
+
+
+def clear_details(plan):
+    """After a clean transfer a plan that involves a SESSION_ONLY service keeps its ids only (changes and returns the
+    plan). The mark is called soundcloud_cleared in every saved plan: SoundCloud was the first such service."""
+    if plan.get('to') in SESSION_ONLY:
         for track in plan['tracks']:
             value = str(track.get('match_id') or '').strip()
             for candidate in track.get('candidates') or []:
@@ -109,7 +116,7 @@ def clear_soundcloud(plan):
                     break
             keep = bool(track.get('approved') and track.get('match_id'))
             track['candidates'] = [{'id': track['match_id']}] if keep else []
-    if plan.get('from') == 'soundcloud':
+    if plan.get('from') in SESSION_ONLY:
         for track in plan['tracks']:
             for key in SOURCE_FIELDS:
                 track.pop(key, None)
@@ -145,7 +152,7 @@ def cache_key(target_name, track):
 
 
 def read_cache():
-    """The saved answers: expired ones, SoundCloud ones and bad entries dropped, old readable keys turned
+    """The saved answers: expired ones, those of SESSION_ONLY services and bad entries dropped, old readable keys turned
     into hashed ones. The file is written back at once if anything changed (never created if absent)."""
     now = time.time()
     try:
@@ -162,7 +169,7 @@ def read_cache():
         if not isinstance(at, (int, float)) or now - at >= CACHE_DAYS * 86400:
             continue
         name, rest = key.split('|', 1)
-        if name == 'soundcloud':
+        if name in SESSION_ONLY:
             continue
         if not re.fullmatch('[0-9a-f]{64}', rest):
             key = f'{name}|' + hashlib.sha256(rest.encode()).hexdigest()
@@ -177,9 +184,9 @@ def read_cache():
 def cached_search(target, track, use_cache=True):
     """target.search(track), remembered on disk: planning the same song again (a new plan, --force,
     a re-run after a scoring change) does not spend the daily YouTube searches a second time.
-    SoundCloud answers are never kept (its terms allow session caching only)."""
+    Some answers are never kept: SoundCloud's and Audius's terms forbid it, the user's own files and servers change."""
     cache = read_cache()
-    if target.NAME in ('soundcloud', 'files'):   # the user's own files are searched here and change every day
+    if target.NAME in SESSION_ONLY or not getattr(target, 'KEEP_ANSWERS', True):
         return target.search(track)
     key = cache_key(target.NAME, track)
     if use_cache and key in cache:
@@ -192,7 +199,9 @@ def cached_search(target, track, use_cache=True):
 def start_plan(args, source, target, name, tracks):
     """New plan, or resume an interrupted one; refuse to overwrite a reviewed or applied one."""
     path = Path(args.plan)
-    fresh = {'name': name, 'source': args.playlist, 'from': source.NAME, 'to': target.NAME, 'tracks': []}
+    accounts = {key: one.account() for key, one in (('account', target), ('source_account', source)) if hasattr(one, 'account')}
+    fresh = {'name': name, 'source': args.playlist, 'from': source.NAME, 'to': target.NAME, 'tracks': [],
+             **accounts}
     if not path.exists() or args.force:
         return fresh
     plan = load(path)
@@ -203,13 +212,13 @@ def start_plan(args, source, target, name, tracks):
     # form the link has (on.soundcloud.com/XyZ vs soundcloud.com/user/sets/name). The link itself
     # only decides for a plan that has no songs yet.
     same_link = same_playlist(source, plan.get('source'), args.playlist)
-    if (plan.get('from') != source.NAME or plan.get('to') != target.NAME
+    if (plan.get('from') != source.NAME or plan.get('to') != target.NAME or any(plan.get(key) != accounts.get(key) for key in ('account', 'source_account'))
             or done != [t['source_id'] for t in tracks[:len(done)]]
             or not (done or same_link)):
         raise ValueError(f'{path} belongs to another transfer or the playlist changed. '
                          'Use --plan other.json or --force to start over.')
     if plan.get('soundcloud_cleared'):
-        raise ValueError(f'{path} lost its SoundCloud details. Use --plan other.json or --force to start over.')
+        raise ValueError(f'{path} lost its {kept_from(plan)} details. Use --plan other.json or --force to start over.')
     if len(done) == len(tracks):
         raise ValueError(f'{path} is already complete. Use --force to search again (your edits will be lost).')
     print(f'Resuming {path}: {len(done)} of {len(tracks)} songs already searched.')
@@ -289,7 +298,7 @@ def review_plan(args):
         if not track.get('candidates') and not cleared:
             print('   nothing found')
     if cleared and pending:
-        print('\nSoundCloud details were removed after the transfer, as SoundCloud’s rules require.')
+        print('\n{0} details were removed after the transfer, as {0}’s rules require.'.format(kept_from(plan)))
     elif pending:
         print('\nTo take a song: in the plan file set its "match_id" to the chosen id and "approved" to true.')
 
@@ -297,6 +306,9 @@ def review_plan(args):
 def apply_plan(args):
     plan = load(args.plan)
     target = platforms.get(plan['to'])
+    if plan.get('account') and plan['account'] != target.account():   # the same ids are other songs there
+        raise ValueError(f'This plan was made for {plan["account"]}, and another server or user is connected now. '
+                         'Connect that one again, or search the playlist once more.')
     approved = [t for t in plan['tracks'] if t.get('approved') and t.get('match_id')]
     if not approved:
         raise ValueError('No approved songs in plan.')
@@ -320,18 +332,19 @@ def apply_plan(args):
     # add_items returns the songs the platform refused, so one dead link does not block the rest.
     skipped = target.add_items(playlist_id, missing) or []
     undecided = 0
-    if not skipped and 'soundcloud' in (plan.get('from'), plan.get('to')):
+    kept = kept_from(plan)
+    if not skipped and kept:
         undecided = sum(1 for t in plan['tracks']
                         if not t.get('approved') and not t.get('decided') and t.get('candidates'))
-        clear_soundcloud(plan)
+        clear_details(plan)
     save(args.plan, plan)
     print(f'{len(missing) - len(skipped)} added, {len(approved) - len(missing)} were already there.')
-    if undecided and plan.get('to') == 'soundcloud':
-        print(f'Songs that still needed a decision: {undecided}. Their SoundCloud details were removed with the rest, '
-              'as SoundCloud’s rules require, so they can no longer be chosen in this plan.')
+    if undecided and plan.get('to') in SESSION_ONLY:
+        print(f'Songs that still needed a decision: {undecided}. Their {kept} details were removed with the rest, '
+              f'as {kept}’s rules require, so they can no longer be chosen in this plan.')
     elif undecided:   # from SoundCloud: the target's candidates stay, only the SoundCloud names go
-        print(f'Songs that still need a decision: {undecided}. Their SoundCloud titles were removed, '
-              'as SoundCloud’s rules require; their candidates are still in the plan.')
+        print(f'Songs that still need a decision: {undecided}. Their {kept} titles were removed, '
+              f'as {kept}’s rules require; their candidates are still in the plan.')
     if skipped:
         print(f'{len(skipped)} could not be added:')
         for label, reason in skipped:
@@ -348,7 +361,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     commands = parser.add_subparsers(dest='command', required=True)
     plan = commands.add_parser('plan', help='Search only; saves editable candidates')
-    plan.add_argument('playlist', help='Spotify, YouTube or SoundCloud playlist link')
+    plan.add_argument('playlist', help='Playlist link: Spotify, YouTube, SoundCloud, Audius, Deezer, your own server')
     plan.add_argument('--to', choices=sorted(platforms.PLATFORMS), help='Target platform (default: the other one)')
     plan.add_argument('--plan', default='plan.json')
     plan.add_argument('--force', action='store_true', help='Overwrite an existing plan file')

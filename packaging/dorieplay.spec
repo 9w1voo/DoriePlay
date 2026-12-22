@@ -38,10 +38,11 @@ coll = COLLECT(exe, a.binaries, a.datas, upx=False, name='DoriePlay')
 if mac:
     app = BUNDLE(coll, name='Dorie Play.app', icon=icon, bundle_identifier='com.dorieplay.app', version=version.VERSION,
                  info_plist={'CFBundleShortVersionString': version.VERSION, 'CFBundleVersion': version.VERSION,
-                             'NSHighResolutionCapable': True, 'LSMinimumSystemVersion': '11.0',
+                             'NSHighResolutionCapable': True, 'LSMinimumSystemVersion': '13.0',
                              'NSAppTransportSecurity': {'NSAllowsLocalNetworking': True},
                              # macOS shows these when it asks whether Dorie Play may open such a place
                              **{f'NS{place}UsageDescription': 'Dorie Play opens the music folder you chose here.'
                                 for place in ('DesktopFolder', 'DocumentsFolder', 'DownloadsFolder', 'NetworkVolumes')},
+                             'NSLocalNetworkUsageDescription': 'Dorie Play connects to your own music server in your home network when you add one.',
                              'NSRemovableVolumesUsageDescription':
                                  'Dorie Play reads music from this disk, or copies songs to it when you ask.'})

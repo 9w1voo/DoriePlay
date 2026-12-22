@@ -15,6 +15,7 @@ import time
 import types
 import unittest
 import urllib.error
+import urllib.parse
 import urllib.request
 from pathlib import Path
 from unittest import mock
@@ -29,7 +30,7 @@ import platforms  # noqa: E402
 import server  # noqa: E402
 import songbase  # noqa: E402
 import version  # noqa: E402
-from platforms import soundcloud, spotify, youtube  # noqa: E402
+from platforms import audius, jellyfin, soundcloud, spotify, subsonic, youtube  # noqa: E402
 
 LINK = 'https://open.spotify.com/playlist/demo'
 
@@ -304,7 +305,7 @@ class Flow(ServerCase):
         self.assertTrue(plan['tracks'][0]['approved'])
         self.assertEqual(self.call('/api/plans', {'url': 'Song - A\nhttps://open.spotify.com/track/1', 'to': 'youtube'})[0], 200)
         self.assertIn('Line 2 is a link', self.wait()['error'])
-        status, answer = self.call('/api/plans', {'url': 'A - B\n' * 20000, 'to': 'youtube'})
+        status, answer = self.call('/api/plans', {'url': 'A - B\n' * 70000, 'to': 'youtube'})
         self.assertEqual(status, 400)
         self.assertIn('too long', answer['error'])
 
@@ -340,6 +341,52 @@ class Flow(ServerCase):
         self.assertEqual(self.call('/api/plans', {'url': LINK, 'to': 'spotify'})[0], 400)
         self.assertEqual(self.call('/api/plans/nothing-here')[0], 404)
         self.assertEqual(self.call('/api/plans/nothing-here/apply', {})[0], 404)
+
+
+class PlaylistFiles(ServerCase):
+    def send(self, name, data, token=True):
+        request = urllib.request.Request(f'http://127.0.0.1:{self.port}/api/songfile?name={urllib.parse.quote(name)}', data=data)
+        if token:
+            request.add_header('X-Dorie-Token', self.app.token)
+        try:
+            with urllib.request.urlopen(request, timeout=10) as response:
+                return response.status, json.loads(response.read())
+        except urllib.error.HTTPError as error:
+            with error:
+                return error.code, json.loads(error.read())
+
+    def test_a_playlist_file_becomes_lists_of_songs(self):
+        data = 'Playlist,Title,Artists\nДорога,Маяк,Оля Верес\nВечір,Glass Garden,Mira Solen\n'.encode()
+        status, answer = self.send('Мої списки.csv', data)
+        self.assertEqual((status, [(one['name'], one['songs']) for one in answer['lists']]), (200, [('Дорога', 1), ('Вечір', 1)]))
+        self.assertEqual(answer['lists'][0]['text'], '# Дорога\nОля Верес - Маяк')
+        self.assertEqual(self.send('x.csv', data, token=False)[0], 403)
+        status, answer = self.send('photo.png', b'\x89PNG\r\n\x1a\n\0')
+        self.assertEqual(status, 400)
+        self.assertIn('no playlists in this file', answer['error'])
+
+    def test_a_playlist_is_saved_as_a_file_and_never_over_another_one(self):
+        for expected in ('Дорога.csv', 'Дорога (2).csv'):
+            status, job = self.call('/api/file', {'url': '# Дорога\nОля Верес - Маяк 3:21\nMira Solen - Glass Garden'})
+            self.assertEqual((status, job['kind'], job['plan']), (200, 'file', server.FILE_JOB))
+            job = self.wait()
+            self.assertEqual(job['state'], 'done', job['error'])
+            path = Path(job['result']['path'])
+            self.assertEqual((path.name, path.parent), (expected, self.app.plans.parent))   # the demo never writes to Downloads
+            self.assertEqual(path.read_text(encoding='utf-8').splitlines()[1], 'Дорога,1,Маяк,Оля Верес,,3:21,')
+            self.assertEqual(job['result']['text'], 'Оля Верес - Маяк 3:21\nMira Solen - Glass Garden')
+        with mock.patch.object(server.subprocess, 'Popen') as opened:   # must not open a window here
+            self.assertEqual(self.call('/api/file/show', {})[0], 200)
+            self.assertIn(str(path), str(opened.call_args[0][0]) + str(path.parent) * (sys.platform == 'linux') + '/' + path.name)
+            path.unlink()
+            self.assertEqual(self.call('/api/file/show', {})[0], 404)
+            self.assertEqual(opened.call_count, 1)
+
+    def test_the_demo_connects_to_no_server(self):
+        self.assertEqual(self.call('/api/connect/subsonic', {'address': 'x', 'user': 'u', 'password': 'p'})[0], 400)
+        self.assertEqual(self.call('/api/connect/spotify', {})[0], 404)
+        self.assertEqual(self.call('/api/playlists/subsonic')[0], 404)
+        self.assertTrue(all(type(one) is demo.Fake for one in platforms.PLATFORMS.values()))
 
 
 class Version(ServerCase):
@@ -390,7 +437,7 @@ class Version(ServerCase):
         self.requests_stub(lambda *args, **kwargs: self.fail('the demo asked GitHub'))
         version.check(self.app)
         state = self.call('/api/state')[1]
-        self.assertEqual((state['version'], state['update']), ('1.0.0', None))
+        self.assertEqual((state['version'], state['update']), (version.VERSION, None))
 
 
 class DemoSwitch(ServerCase):
@@ -413,7 +460,7 @@ class DemoSwitch(ServerCase):
         self.assertEqual(state['plans'], [])
         self.assertNotEqual(self.app.plans, own)
         self.assertEqual(os.environ['DORIEPLAY_SONGBASE'], '')
-        self.assertEqual(sorted(platforms.PLATFORMS), ['files', 'soundcloud', 'spotify', 'youtube'])
+        self.assertEqual(sorted(platforms.PLATFORMS), ['audius', 'files', 'jellyfin', 'soundcloud', 'spotify', 'subsonic', 'youtube'])
         self.assertIsInstance(platforms.PLATFORMS['spotify'], demo.Fake)
         self.assertEqual(dorieplay.CACHE.parent, self.app.plans.parent)   # the real cache is left alone
         self.assertEqual({Path(folder['path']).parent for folder in self.call('/api/music')[1]['folders']},
@@ -474,6 +521,8 @@ class Keys(unittest.TestCase):
             patches.append(mock.patch.object(module, 'CLIENT_FILE', self.dir / key))
             patches.append(mock.patch.object(module, 'TOKEN_FILE', self.dir / token))
         patches.append(mock.patch.object(soundcloud, 'TOKEN_FILE', self.dir / '.soundcloud-token.json'))
+        patches.append(mock.patch.object(audius, 'CLIENT_FILE', self.dir / 'audius-client.json'))
+        patches += [mock.patch.object(one, 'TOKEN_FILE', self.dir / f'.{one.NAME}') for one in (audius, subsonic, jellyfin)]
         patches.append(mock.patch.object(dorieplay, 'CACHE', self.dir / 'cache.json'))
         for patch in patches:
             patch.start()
@@ -527,7 +576,7 @@ class Keys(unittest.TestCase):
 
     def test_soundcloud_needs_no_key(self):
         self.assertEqual(soundcloud.TOKEN_FILE.parent, self.dir)
-        self.assertEqual(self.app.connection(soundcloud), {'key': True, 'no_key': True, 'signed_in': False})
+        self.assertEqual(self.app.connection(soundcloud), {'key': True, 'no_key': True, 'signed_in': False, 'own': False, 'lists': False})
 
     def test_google_desktop_client_is_saved_and_soundcloud_takes_no_key(self):
         installed = {'client_id': '123-abc.apps.googleusercontent.com', 'client_secret': 'GOCSPX-x',
@@ -592,6 +641,39 @@ class Keys(unittest.TestCase):
                 server.App(self.dir / 'demo-plans', demo=True).sign_out('soundcloud')
             self.assertEqual(caught.exception.status, 400)
         self.assertEqual(calls, [])
+
+    def test_an_own_server_is_connected_listed_and_forgotten(self):
+        with mock.patch.object(subsonic, 'call', side_effect=PermissionError('Wrong user name or password.')):
+            with self.assertRaises(server.ApiError) as caught:
+                self.app.connect('subsonic', {'address': '192.168.1.5:4533', 'user': 'ivan', 'password': 'secret'})
+        self.assertEqual((caught.exception.status, str(caught.exception)), (400, 'Wrong user name or password.'))
+        self.assertIs(self.app.connection(subsonic)['lists'], False)
+        answer = {'type': 'navidrome', 'playlists': {'playlist': [{'id': 'p1', 'name': 'Дорога', 'songCount': 2}]}}
+        with mock.patch.object(subsonic, 'call', return_value=answer):
+            shown = self.app.connect('subsonic', {'address': '192.168.1.5:4533', 'user': 'ivan', 'password': 'secret'})
+            self.assertEqual((shown['key'], shown['address'], shown['user'], shown['lists']), (True, 'http://192.168.1.5:4533', 'ivan', True))
+            self.assertNotIn('secret', json.dumps(shown) + subsonic.TOKEN_FILE.read_text(encoding='utf-8'))
+            self.assertEqual(self.app.playlists('subsonic')['playlists'], [{'name': 'Дорога', 'songs': 2, 'link': 'subsonic:playlist:p1'}])
+            saved = subsonic.TOKEN_FILE.read_bytes()
+            with mock.patch.object(self.app, 'busy', side_effect=[False, True]):   # a transfer began while the server was thinking
+                with self.assertRaises(server.ApiError) as caught:
+                    self.app.connect('subsonic', {'address': '192.168.1.6', 'user': 'ivan', 'password': 'secret'})
+            self.assertEqual((caught.exception.status, subsonic.TOKEN_FILE.read_bytes()), (409, saved))
+        self.assertIs(self.app.sign_out('subsonic')['revoked'], True)
+        self.assertIs(self.app.connection(subsonic)['key'], False)
+
+    def test_an_audius_key_is_saved_and_signing_out_clears_its_plans(self):
+        self.refused(400, 'audius', 'too short')
+        self.app.save_key('audius', 'abcdef0123456789abcd')
+        self.assertEqual(audius.client_id(), 'abcdef0123456789abcd')
+        self.app.plans.mkdir(exist_ok=True)
+        track = {'source_id': 's', 'title': 'T', 'artists': [], 'approved': True, 'match_id': 'm', 'candidates': [{'id': 'm', 'title': 'X'}]}
+        for name, to in (('one', 'audius'), ('two', 'soundcloud')):
+            dorieplay.save(self.app.path(name), {'name': name, 'source': 'u', 'from': 'spotify', 'to': to, 'tracks': [track]})
+        audius.TOKEN_FILE.write_text('{}')
+        self.assertIs(self.app.sign_out('audius')['signed_out'], True)
+        self.assertFalse(audius.TOKEN_FILE.exists())
+        self.assertEqual([bool(dorieplay.load(self.app.path(name)).get('soundcloud_cleared')) for name in ('one', 'two')], [True, False])
 
     def test_sign_out_leaves_cleared_plans_alone_and_survives_a_cache_error(self):
         self.app.plans.mkdir(parents=True, exist_ok=True)

@@ -124,13 +124,16 @@ input[type="checkbox"] { width: 18px; height: 18px; accent-color: var(--orange);
 .link-input:focus, .key-text:focus { outline: 4px solid var(--orange); outline-offset: 0; }
 textarea.link-input { display: block; resize: none; line-height: 1.45; }
 .file-lists { margin-top: 12px; }
-.file-lists .chips { margin-top: 6px; }
+.file-lists .chips { margin-top: 6px; max-height: 320px; overflow-y: auto; }   /* a server can hold hundreds of playlists */
+.from-file { display: grid; gap: 6px; }
+.file-path, .dot { overflow-wrap: anywhere; }
 .start-row { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
 .to { display: grid; gap: 6px; }
 .to { flex: 1 1 440px; }
 /* Target services: one big tile each, a dark block like the song rows of the site's cards. The chosen tile gets an
    orange edge, its background stays, so the logos keep the colours their rules ask for (white on dark, black on light). */
-.tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+/* 158 px: the SoundCloud logo with its space and the edge */
+.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(158px, 1fr)); gap: 8px; }
 .tile {
   display: flex; align-items: center; justify-content: center; min-height: 72px; padding: 0;
   border: 4px solid transparent; background: var(--well); cursor: pointer;
@@ -224,6 +227,7 @@ button.stat:hover { border-color: var(--violet); }
 .player:empty { display: none; }
 .player iframe { display: block; width: 100%; height: 166px; border: 0; background: #000; }
 .player.spotify iframe { height: 152px; background: none; }
+.player.audius iframe { height: 120px; background: none; }
 .player.youtube iframe { max-width: 480px; height: auto; aspect-ratio: 16 / 9; }
 .cands-foot { display: flex; justify-content: flex-end; }
 .empty-list { padding: 28px; text-align: center; color: var(--muted); }
@@ -278,25 +282,18 @@ button.stat:hover { border-color: var(--violet); }
   .stat b { font-size: 30px; }
   .start-row { align-items: stretch; }
   .start-row .btn.big, .to { flex: 1 1 100%; }
-  /* three tiles still fit from 360 px: Spotify at its 70 px minimum with its 10 px clear space */
+  /* two tiles in a row; Spotify at its 70 px minimum with its 10 px clear space fits the narrowest phone too */
   .start { padding: 12px; }
-  .tiles { gap: 4px; }
-  .tile { min-height: 64px; padding: 0; }
-  .btn.big { min-height: 64px; }
+  .tiles { gap: 4px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .tile, .btn.big { min-height: 56px; }
   .tile .sp-mark { padding: 10px; }
   .tile .sp-mark img { width: 70px; }
   .tile .sc-mark { padding: 7px 8px; }
-  .tile .sc-mark img { width: 76px; }   /* 92 px with its space: a 360 px phone's tile is 93 px */
+  .tile .sc-mark img { width: 76px; }
   .tile .svc-name { font-size: 20px; }
-  /* the crossed-out source name is plain here: "SoundCloud" in the pixel font is 116 px, a 360 px phone's tile is 93 px */
-  .tile:disabled .svc-name { font: 700 0.95rem/1 var(--font); }
   .apply-bar { padding: 8px 12px 12px; }
   .apply-bar .btn.primary { flex: 1 1 100%; }
   .stat span { font-size: 0.78rem; line-height: 1.25; }
-}
-@media (max-width: 359px) {   /* narrower than any phone: one tile per line, so no logo is squeezed or cut */
-  .tiles { grid-template-columns: minmax(0, 1fr); }
-  .tile, .btn.big { min-height: 52px; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 

@@ -30,7 +30,7 @@ function tip(pose, text, plain, extra) {
 }
 
 const S = { state: null, plan: null, filter: null, open: new Set(), playing: new Map(), timer: null, target: null,
-            setup: null, link: '', files: null };
+            setup: null, link: '', files: null, picked: null };
 
 function el(tag, attrs, ...kids) {
   const node = document.createElement(tag);
@@ -53,7 +53,7 @@ async function api(path, body) {
     method: body ? 'POST' : 'GET',
     headers: { 'X-Dorie-Token': document.querySelector('meta[name=dorie-token]').content,
                'Content-Type': 'application/json' },
-    body: body ? JSON.stringify(body) : undefined,
+    body: body instanceof Blob ? body : body ? JSON.stringify(body) : undefined,   // a playlist file goes as it is
   });
   const data = await response.json().catch(() => ({ error: t('noAnswer') }));
   if (!response.ok) throw new Error(data.error || t('wrong'));
@@ -70,46 +70,36 @@ function toast(text, bad) {
 }
 
 const clock = seconds => `${Math.floor(seconds / 60)}:${String(Math.round(seconds % 60)).padStart(2, '0')}`;
-const label = name => name === 'text' ? t('songList') : name === 'files' ? t('myFiles') : name === 'deezer' ? 'Deezer'   // source only, not in platforms
+const label = name => name === 'text' ? t('songList') : name === 'files' ? t('myFiles') : name === 'file' ? t('asFile') : name === 'deezer' ? 'Deezer'   // source only, not in platforms
   : (S.state.platforms.find(p => p.name === name) || { label: name }).label;
 function songs(count) {   // "1 song", "3 пісні", "5 песен": each language has its own plural rules
   const forms = window.I18N[lang].songs;
   return `${count} ${forms[new Intl.PluralRules(lang).select(count)] || forms.other}`;
 }
 
+// Their terms allow keeping song details only for the session (SESSION_ONLY in dorieplay.py).
+const SESSION = ['soundcloud', 'audius'];
+const isOwn = name => S.state.platforms.some(p => p.name === name && p.own);   // the user's own music server
+const onServer = (p, url) => !!p.address && (url + '/').startsWith(p.address + '/');
+
 function sourceOf(url) {
   if (url.includes('\n')) return 'text';   // several lines: a list of songs (same rule as platforms.detect)
+  const own = S.state.platforms.find(p => url.startsWith(p.name + ':playlist:') || onServer(p, url));
+  if (own) return own.name;
   if (/(^|\/\/|\.)spotify\.com\/|^spotify:/i.test(url)) return 'spotify';
   if (/(^|\/\/|\.)(youtube\.com|youtu\.be)\//i.test(url)) return 'youtube';
   if (/(^|\/\/|\.)soundcloud\.com\/|^soundcloud:/i.test(url)) return 'soundcloud';
   if (/(^|\/\/|\.)deezer\.com\//i.test(url)) return 'deezer';
+  if (/(^|\/\/|\.)audius\.co\//i.test(url)) return 'audius';
   return url && !url.includes('/') ? 'text' : null;
 }
 const listLines = text => text.split('\n').filter(line => line.trim() && !line.trim().startsWith('#')).length;
 
-/* Spotify "Download your data" → Account data. Playlist1.json: playlists[].items[].track {trackName,
-   artistName}; YourLibrary.json (liked songs): tracks[] {artist, track}. Spotify does not document the
-   format (written from memory, not checked on a real export yet), so it is read leniently. The names only
-   ever become text in the song field. */
-function exportPlaylists(data) {
-  const song = item => {
-    const title = item && (item.trackName || (typeof item.track === 'string' && item.track) || item.name);
-    const artist = item && (item.artistName || item.artist || '');
-    return title ? String(artist ? `${artist} - ${title}` : title).replace(/\s+/g, ' ').trim() : null;
-  };
-  const lists = (Array.isArray(data && data.playlists) ? data.playlists : []).map(p => ({
-    name: String((p && p.name) || '').replace(/\s+/g, ' ').trim(),
-    songs: ((p && p.items) || []).map(item => song(item && item.track)).filter(Boolean) }));
-  if (Array.isArray(data && data.tracks)) lists.unshift({ name: t('likedSongs'), songs: data.tracks.map(song).filter(Boolean) });
-  return lists.filter(list => list.songs.length);
-}
-const listText = list => [`# ${list.name || t('songList')}`, ...list.songs].join('\n');
-
 function safeLink(url) {
   try {
     const parsed = new URL(url);
-    return parsed.protocol === 'https:' &&
-      /(^|\.)(youtube\.com|youtu\.be|spotify\.com|soundcloud\.com)$/.test(parsed.hostname) ? parsed.href : null;
+    return S.state.platforms.some(p => onServer(p, url)) || parsed.protocol === 'https:' &&
+      /(^|\.)(youtube\.com|youtu\.be|spotify\.com|soundcloud\.com|audius\.co)$/.test(parsed.hostname) ? parsed.href : null;
   } catch { return null; }
 }
 
@@ -117,6 +107,7 @@ function playerUrl(platform, candidate) {
   const id = String(candidate.id || '');
   if (platform === 'youtube' && /^[\w-]{11}$/.test(id)) return 'https://www.youtube-nocookie.com/embed/' + id;
   if (platform === 'spotify' && /^[A-Za-z0-9]{22}$/.test(id)) return 'https://open.spotify.com/embed/track/' + id;
+  if (platform === 'audius' && /^[A-Za-z0-9]{4,12}$/.test(id)) return `https://audius.co/embed/track/${id}?flavor=compact`;
   const track = /^soundcloud:tracks:(\d+)$/.exec(id);
   if (platform === 'soundcloud' && track) {
     return 'https://w.soundcloud.com/player/?url=' +
@@ -157,8 +148,8 @@ function statusOf(track) {
   if (track.approved && track.match_id) return track.decided ? 'ok' : 'auto';
   if (track.decided) return 'skip';
   if ((track.candidates || []).length) return 'ask';
-  // after a clean transfer to SoundCloud an unapproved song keeps nothing to choose from: it was left out
-  return S.plan && S.plan.cleared && S.plan.to === 'soundcloud' ? 'skip' : 'none';
+  // after a clean transfer to a SESSION service an unapproved song keeps nothing to choose from: it was left out
+  return S.plan && S.plan.cleared && SESSION.includes(S.plan.to) ? 'skip' : 'none';
 }
 const FILTERS = [['ask', 'fAsk', ['ask']], ['all', 'fAll', ['auto', 'ok', 'ask', 'skip', 'none']],
                  ['in', 'fIn', ['auto', 'ok']], ['out', 'fOut', ['skip', 'none']]];
@@ -240,22 +231,41 @@ function home() {
   const targets = el('div', { class: 'tiles', role: 'group', 'aria-label': t('whereTo') });
   const hint = el('div', { class: 'hint-slot' });
   const go = el('button', { class: 'btn primary big', type: 'submit', text: t('findSongs') });
-  // A Spotify data file: read here, in the page; the chosen playlist becomes lines in the song field.
-  const picker = el('input', { type: 'file', accept: '.json,application/json', hidden: true, async onchange() {
-    let lists = [];
-    try { lists = exportPlaylists(JSON.parse(await picker.files[0].text())); } catch { /* not JSON */ }
-    picker.value = '';
-    if (!lists.length) { toast(t('fileUnknown'), true); return; }
+  // Playlists to choose from: {name, songs, text} of a file (its songs become lines in the field) or {name, songs, link}
+  // of the player or a connected server, whose playlists have no link to copy.
+  function offer(lists) {
     S.files = lists.length > 1 ? lists : null;
-    if (lists.length === 1) S.link = listText(lists[0]);
+    if (lists.length === 1) pick(lists[0]); else redrawHome();
+  }
+  function pick(list) {
+    S.link = list.text || list.link;
+    S.picked = list.link ? list : null;
+    S.files = null;
     redrawHome();
+  }
+  const picker = el('input', { type: 'file', accept: '.csv,.tsv,.txt,.m3u,.m3u8,.xspf,.jspf,.json,.xml', hidden: true, async onchange() {
+    const file = picker.files[0];
+    if (!file) return;
+    try { offer((await api('songfile?name=' + encodeURIComponent(file.name), file)).lists); }
+    catch (error) { picker.value = ''; toast(error.message, true); }
   } });
-  const fromFile = el('p', { class: 'hint' }, picker,
-    el('button', { class: 'link', type: 'button', text: t('fromFile'), onclick: () => picker.click() }), ' ' + t('fromFileHow'));
+  const mine = S.state.platforms.filter(p => p.lists).map(p => el('button', { class: 'link', type: 'button', text: label(p.name),
+    async onclick() {
+      this.disabled = true;   // a sleeping server answers late
+      try {
+        const lists = (await api('playlists/' + p.name)).playlists;
+        if (lists.length) { offer(lists); return; }
+        toast(t('noLists'));
+      } catch (error) { toast(error.message, true); }
+      this.disabled = false;
+    } }));
+  const fromFile = el('div', { class: 'from-file' },
+    mine.length > 0 && el('p', { class: 'hint' }, t('fromMine') + ' ', mine.flatMap((one, n) => n ? [' · ', one] : [one])),
+    el('p', { class: 'hint' }, picker,
+      el('button', { class: 'link', type: 'button', text: t('fromFile'), onclick: () => picker.click() }), ' ' + t('fromFileHow', { file: t('asFile') })));
   const chooser = S.files && el('div', { class: 'file-lists' }, el('span', { class: 'field-label', text: t('chooseList') }),
     el('div', { class: 'chips' }, S.files.map(list => el('button', { class: 'chip', type: 'button',
-      text: `${list.name || t('songList')} · ${songs(list.songs.length)}`,
-      onclick() { S.link = listText(list); S.files = null; redrawHome(); } }))));
+      text: `${list.name || t('songList')} · ${songs(list.songs)}`, onclick: () => pick(list) }))));
 
   function drawTargets() {
     S.link = input.value;   // kept when the page is redrawn (set-up panel, language)
@@ -265,11 +275,14 @@ function home() {
     if (!S.target || S.target === source) S.target = source ? allowed[0].name : null;
     // One big tile per service, by its mark (serviceMark). The source service is crossed out as text:
     // a faded logo would alter the mark.
-    targets.replaceChildren(...S.state.platforms.map(p => el('button', {
+    const tiles = S.state.platforms.concat({ name: 'file' });   // a file: the way to services no program is let into
+    targets.replaceChildren(...tiles.map(p => el('button', {
       class: 'tile', type: 'button', disabled: p.name === source, 'aria-label': label(p.name),
       'aria-pressed': String(p.name === S.target), onclick() { S.target = p.name; drawTargets(); },
     }, p.name === source ? el('span', { class: 'svc-name', text: label(p.name) }) : serviceMark(p))));
-    const text = input.value.trim(), button = t('findSongs');
+    const text = input.value.trim(), button = S.target === 'file' ? t('saveFile') : t('findSongs');
+    const from = S.picked && S.picked.link === text ? `${label(source)} · ${S.picked.name}` : label(source);
+    go.textContent = button;
     if (text) store.set('greeted', '1');   // the greeting is for the very first visit only
     const how = el('button', { class: 'link', type: 'button', text: t('tipHow'), 'aria-expanded': String(!!S.how), onclick() {
       S.how = !S.how;
@@ -278,12 +291,14 @@ function home() {
     } });
     const count = songs(listLines(input.value));
     // every branch has its grey line, so hidden tips never leave the slot empty
-    hint.replaceChildren(!text ? (S.how ? tip('think', t('tipHowLink'), t('hintEmpty'), how)
+    hint.replaceChildren(el('div', {}, !text ? (S.how ? tip('think', t('tipHowLink'), t('hintEmpty'), how)
         : store.get('greeted') ? tip('point_up', t('tipEmpty'), t('hintEmpty'), how)
         : tip('wave', t('tipHello'), t('hintEmpty'), how))
       : source === 'text' ? tip('thumbs_up', t('tipGotList', { songs: count, button }), t('hintText', { songs: count }))
-      : source ? tip('thumbs_up', t('tipGot', { service: label(source), button }), t('hintFrom', { from: label(source) }))
-      : tip('shrug', t('tipUnknown'), t('hintUnknown')));
+      : source ? tip('thumbs_up', t('tipGot', { service: label(source), button }), t('hintFrom', { from }))
+      : tip('shrug', t('tipUnknown'), t('hintUnknown')),
+      source && from !== label(source) && tipsOn && el('p', { class: 'hint', text: t('hintFrom', { from }) }),
+      S.target === 'file' && el('p', { class: 'hint', text: t('hintFile') })));
     go.disabled = !source || !S.target;
   }
   input.addEventListener('input', drawTargets);
@@ -298,7 +313,8 @@ function home() {
     event.preventDefault();
     go.disabled = true;
     try {
-      const job = await api('plans', { url: input.value.trim(), to: S.target });
+      const url = input.value.trim();
+      const job = S.target === 'file' ? await api('file', { url }) : await api('plans', { url, to: S.target });
       S.state.job = job;
       S.link = '';
       location.hash = '#/plan/' + job.plan;
@@ -310,8 +326,7 @@ function home() {
     hint, fromFile, chooser);
 
   const view = el('div', { class: 'home' },
-    S.state.update && el('div', { class: 'banner' }, `${t('updateText', { version: S.state.update.version })} `,
-      el('a', { href: RELEASES, target: '_blank', rel: 'noopener noreferrer', text: t('updateLink') })),
+    updateBanner(),
     S.state.demo && el('div', { class: 'banner' },
       el('strong', { text: t('demoStrong') }), ` ${t('demoText')} ${t('demoLeave')} `,
       el('button', { class: 'link', type: 'button', text: t('demoPaste'), onclick() {
@@ -325,6 +340,19 @@ function home() {
   drawTargets();
   requestAnimationFrame(() => fitField(input));   // measured once the page shows it
   return view;
+}
+
+function updateBanner() {
+  return S.state.update && el('div', { class: 'banner' }, `${t('updateText', { version: S.state.update.version })} `,
+    el('a', { href: RELEASES, target: '_blank', rel: 'noopener noreferrer', text: t('updateLink') }));
+}
+
+// The program asks GitHub while the page is loading and gives up after 5 s: the answer may come after the first state.
+async function lateUpdate() {
+  if (!S.state || S.state.update) return;
+  try { S.state.update = (await api('state')).update; } catch { return; }
+  const start = document.querySelector('#view > .home');
+  if (start && S.state.update) start.prepend(updateBanner());
 }
 
 function plansSection() {
@@ -349,6 +377,10 @@ const SETUP = {
     { text: t('setYt1'), href: 'https://console.cloud.google.com/apis/library/youtube.googleapis.com' },
     { text: t('setYt2'), href: 'https://console.cloud.google.com/auth/overview' },
     { text: t('setYt3'), href: 'https://console.cloud.google.com/auth/clients' }] },
+  audius: { intro: () => t('setAu0'), steps: () => [{ text: t('setAu1'), href: 'https://audius.co/settings' },
+    { text: t('setAu2') }, { text: t('setAu3') }] },
+  subsonic: { intro: () => t('setOwnS'), steps: () => [] },
+  jellyfin: { intro: () => t('setOwnJ'), steps: () => [] },
 };
 // Official marks, shown only next to the service's own name or data (never as Dorie Play branding).
 // Monochrome, as both services' rules ask: white on the dark look, black on the light one (the CSS hides the other).
@@ -373,31 +405,47 @@ const GUIDE = 'https://github.com/9w1voo/DoriePlay#connecting-the-services';
 const RELEASES = 'https://github.com/9w1voo/DoriePlay/releases/latest';
 
 function setupPanel(p) {
-  const fields = p.name === 'youtube'
+  const field = (text, type) => el('input', { class: 'link-input', type, autocomplete: type === 'password' ? 'new-password' : 'off',
+    spellcheck: 'false', placeholder: text, 'aria-label': text, onkeydown(event) { if (event.key === 'Enter') save(); } });
+  const fields = p.own ? [field(t('ownAddress'), 'text'), field(t('ownUser'), 'text'), field(t('ownPassword'), 'password')]
+    : p.name === 'youtube'
     ? [el('textarea', { class: 'key-text', rows: 4, spellcheck: 'false', placeholder: t('ytPaste'), 'aria-label': t('ytPaste') })]
-    : [el('input', { class: 'link-input', autocomplete: 'off', placeholder: t('spPaste'), 'aria-label': t('spPaste') })];
-  const replace = p.key && el('input', { type: 'checkbox' });
+    : [field(p.name === 'audius' ? t('auPaste') : t('spPaste'), 'text')];
+  const replace = p.key && !p.own && el('input', { type: 'checkbox' });
   async function save() {
     try {
-      await api('keys/' + p.name, { value: fields[0].value, replace: Boolean(replace && replace.checked) });
+      if (p.own) await api('connect/' + p.name, { address: fields[0].value, user: fields[1].value, password: fields[2].value });
+      else await api('keys/' + p.name, { value: fields[0].value, replace: Boolean(replace && replace.checked) });
       fields.forEach(field => { field.value = ''; });
       S.setup = null;
       S.state = await api('state');
       redrawHome();
-      toast(t('keySaved'));
+      toast(p.own ? t('ownConnected') : t('keySaved'));
     } catch (error) { toast(error.message, true); }
   }
   const setup = SETUP[p.name];
   return el('div', { class: 'setup' },
     el('p', { class: 'hint', text: setup.intro() }),
-    el('ol', { class: 'setup-steps' }, setup.steps().map(({ text, href }) => el('li', {}, text,
+    setup.steps().length > 0 && el('ol', { class: 'setup-steps' }, setup.steps().map(({ text, href }) => el('li', {}, text,
       href && el('br'), href && el('a', { href, target: '_blank', rel: 'noopener noreferrer', text: href })))),
     el('p', { class: 'hint' }, el('a', { href: GUIDE, target: '_blank', rel: 'noopener noreferrer', text: t('setGuide') })),
     fields,
     replace && el('label', { class: 'setup-replace' }, replace, ' ', t('setReplace')),
     el('div', { class: 'setup-actions' },
-      el('button', { class: 'btn primary small', type: 'button', text: t('setSave'), onclick: save }),
-      el('span', { class: 'hint', text: t('setLocal') })));
+      el('button', { class: 'btn primary small', type: 'button', text: p.own ? t('ownConnect') : t('setSave'), onclick: save }),
+      el('span', { class: 'hint', text: p.own ? t('ownKept') : t('setLocal') })));
+}
+
+function signOutButton(p) {
+  return el('button', { class: 'btn ghost small', type: 'button', text: t('signOut'), async onclick() {
+    this.disabled = true;   // one request: a second click would sign out twice
+    try {
+      const r = await api('signout/' + p.name, {});
+      S.state = await api('state');
+      redrawHome();
+      toast(r.revoked ? t('signedOut', { service: label(p.name) }) : t('signedOutLocal', { service: label(p.name) }));
+    } catch (error) { this.disabled = false; toast(error.message, true); }
+  } });
 }
 
 function connectionsSection() {
@@ -405,25 +453,17 @@ function connectionsSection() {
   return el('section', { class: 'block' }, el('h2', { text: t('services') }),
     el('div', { class: 'conn-list' }, S.state.platforms.filter(p => p.name !== 'files').map(p => el('div', { class: 'conn' },
       el('span', { class: 'conn-name' }, serviceMark(p)),
-      p.no_key ? el('span', { class: 'dot on', text: t('keyNotNeeded') })
-        : el('span', { class: 'dot ' + (p.key ? 'on' : 'off'), text: p.key ? t('keyYes') : t('keyNo') }),
-      el('span', { class: 'dot ' + (p.signed_in ? 'on' : 'idle'), text: p.signed_in ? t('signedYes') : t('signedLater') }),
-      p.no_key ? (p.signed_in && !S.state.demo
-        ? [el('button', { class: 'btn ghost small conn-setup', type: 'button', text: t('signOut'),
-            async onclick() {
-              this.disabled = true;   // one request: a second click would sign out twice
-              try {
-                const r = await api('signout/' + p.name, {});
-                S.state = await api('state');
-                redrawHome();
-                toast(r.revoked ? t('signedOut') : t('signedOutLocal'));
-              } catch (error) { this.disabled = false; toast(error.message, true); }
-            } }),
-           el('p', { class: 'hint conn-hint', text: t('signOutHint') })]
-        : el('p', { class: 'hint conn-hint', text: t('scNoKey') }))
-      : el('button', { class: 'btn ghost small conn-setup', type: 'button', 'aria-expanded': String(S.setup === p.name),
-        text: p.key ? t('setChange') : t('setUp'),
-        onclick() { S.setup = S.setup === p.name ? null : p.name; redrawHome(); } }),
+      p.own ? el('span', { class: 'dot ' + (p.key ? 'on' : 'off'), text: !p.key ? t('ownOff') : p.address ? t('ownOn', p) : t('signedYes') })
+        : [p.no_key ? el('span', { class: 'dot on', text: t('keyNotNeeded') })
+             : el('span', { class: 'dot ' + (p.key ? 'on' : 'off'), text: p.key ? t('keyYes') : t('keyNo') }),
+           el('span', { class: 'dot ' + (p.signed_in ? 'on' : 'idle'), text: p.signed_in ? t('signedYes') : t('signedLater') })],
+      el('span', { class: 'conn-setup setup-actions' },
+        p.signed_in && !S.state.demo && (p.own || SESSION.includes(p.name)) && signOutButton(p),
+        !p.no_key && el('button', { class: 'btn ghost small', type: 'button', 'aria-expanded': String(S.setup === p.name),
+          text: !p.key ? t('setUp') : p.own ? t('ownChange') : t('setChange'),
+          onclick() { S.setup = S.setup === p.name ? null : p.name; redrawHome(); } })),
+      SESSION.includes(p.name) && p.signed_in && !S.state.demo ? el('p', { class: 'hint conn-hint', text: t('signOutHint', { service: label(p.name) }) })
+        : p.no_key && el('p', { class: 'hint conn-hint', text: t('scNoKey') }),
       S.setup === p.name && !p.no_key && setupPanel(p)))),
     songbaseRow(),
     el('p', { class: 'hint', text: t('ytLeft', { left }) }),
@@ -451,7 +491,7 @@ function songbaseRow() {   // not in the demo (it never asks the base); an older
 // --- Plan ------------------------------------------------------------------------------------------
 
 // The hosts platforms/signin.py accepts for a sign-in link; checked here again before anything is shown.
-const SIGNIN_HOSTS = ['accounts.spotify.com', 'accounts.google.com', 'secure.soundcloud.com'];
+const SIGNIN_HOSTS = ['accounts.spotify.com', 'accounts.google.com', 'secure.soundcloud.com', 'api.audius.co'];
 function isSigninLink(url) {
   try { const parsed = new URL(url); return parsed.protocol === 'https:' && SIGNIN_HOSTS.includes(parsed.hostname); }
   catch { return false; }
@@ -477,22 +517,23 @@ function signinCard(signin) {
 }
 
 function jobCard(job) {
-  const searching = job.kind === 'plan', checking = job.kind === 'check';
+  const reading = job.kind === 'plan' || job.kind === 'file';
   const share = job.total ? Math.min(100, Math.round(100 * job.done / job.total)) : 0;
   // After an error the sign-in server is closed and the link is dead: the error says what to do.
   const signin = job.state === 'running' && job.signin && isSigninLink(job.signin.url) ? signinCard(job.signin) : null;
   if (!signin) S.signin = null;
-  const progress = job.total ? t('xOfY', job) : (searching ? t('readingPlaylist') : t('preparing'));
+  const progress = job.total ? t('xOfY', job) : (reading ? t('readingPlaylist') : t('preparing'));
   if (job.state === 'error') {
     return el('div', { class: 'card job bad' },
-      el('h2', { text: searching ? t('searchStopped') : checking ? t('checkStopped') : t('transferStopped') }),
+      el('h2', { text: { plan: t('searchStopped'), check: t('checkStopped'), file: t('fileStopped') }[job.kind] || t('transferStopped') }),
       el('p', { class: 'job-error', text: job.error }),
+      job.kind === 'file' ? null :
       // the YouTube limit: the search allows about 100 songs a day, adding about 200 (a different text)
       job.quota ? tip('yawn', job.kind === 'plan' ? t('tipQuota') : t('tipQuotaAdd'), t('savedHint'))
         : tip('stand', t('tipStopped'), t('savedHint')));
   }
   return el('div', { class: 'card job' },
-    el('h2', { text: searching ? t('searching') : checking ? t('checking') : t('adding') }),
+    el('h2', { text: { plan: t('searching'), check: t('checking'), file: t('savingFile') }[job.kind] || t('adding') }),
     signin,
     el('div', { class: 'bar', role: 'progressbar', 'aria-valuenow': share, 'aria-valuemin': 0, 'aria-valuemax': 100 },
       el('span', { style: `width:${job.total ? share : 4}%` })),
@@ -504,8 +545,13 @@ function jobCard(job) {
 
 // Spotify ignores "public: false" from apps and opens any playlist by its link (tested 14 Nov 2026).
 const spotifyNote = () => S.plan.to === 'spotify' && tip('think', t('tipSpotify'), t('spotifyPublic'));
+// Audius is asked for a private playlist, but nobody has seen yet whether it makes one: no promise.
 // The transfer button's name; the mascot's "press …" quotes the same text.
-const applyLabel = () => S.plan.applied ? t('addNew') : ['spotify', 'files'].includes(S.plan.to) ? t('createPlaylist') : t('createPrivate');
+const applyLabel = () => S.plan.applied ? t('addNew')
+  : ['spotify', 'audius', 'files'].includes(S.plan.to) || isOwn(S.plan.to) ? t('createPlaylist') : t('createPrivate');
+// The service whose rules took the song details out of the plan, and what such a song is called then.
+const keptBy = () => ({ service: label(SESSION.includes(S.plan.to) ? S.plan.to : S.plan.from) });
+const nameless = name => SESSION.includes(name) ? t('scTrack', { service: label(name) }) : '';
 
 // A playlist of the user's own files is a place in this page.
 const ownPlaylist = url => /^#\/music\/list\/\w+$/.test(url || '') && url;
@@ -527,6 +573,25 @@ function resultCard(job) {
       el('h3', { text: t('couldNotAdd', { count: result.skipped.length }) }),
       el('ul', {}, result.skipped.map(([song, reason]) => el('li', {}, el('b', { text: song }), ' — ' + reason))),
       tip('shrug', t('tipSkipped'), t('pickAnother'))));
+}
+
+/* A playlist saved as a file (job kind 'file'); the sites that bring it further are separate services. */
+function fileCard({ result }) {
+  const list = el('textarea', { class: 'key-text', rows: 6, readonly: true, 'aria-label': t('fileList'), text: result.text });
+  const site = (href, text) => el('a', { class: 'btn ghost', href, target: '_blank', rel: 'noopener noreferrer', text });
+  return el('div', { class: 'card done' },
+    el('h2', { text: t('fileSaved') }),
+    el('p', { class: 'file-path', text: t('fileSavedLine', { songs: songs(result.songs), path: result.path }) }),
+    el('div', { class: 'setup-actions' },
+      el('button', { class: 'btn primary', type: 'button', text: t('fileShow'),
+        onclick: () => api('file/show', {}).catch(error => toast(error.message, true)) }),
+      el('button', { class: 'btn ghost', type: 'button', text: t('fileCopy'), onclick: () => Promise.resolve()
+        .then(() => navigator.clipboard.writeText(result.text)).then(() => toast(t('fileCopied')), () => { list.focus(); list.select(); }) })),
+    el('p', { text: t('fileNext') }),
+    el('div', { class: 'setup-actions' }, site('https://www.tunemymusic.com/transfer', 'Tune My Music ↗'),
+      site('https://freeyourmusic.com/import-playlist-from-file', 'Free Your Music ↗')),
+    el('p', { class: 'hint', text: t('fileNote') }),
+    list);
 }
 
 async function startCheck() {
@@ -565,7 +630,7 @@ function musicCard(ids, gone) {
       gone && el('p', { class: 'hint', text: gone.length ? t('ytmGone', { count: gone.length }) : t('ytmAllOk') })),
     gone && gone.length > 0 && el('ul', { class: 'ytm-gone' }, gone.map(({ index }) => el('li', {},
       el('button', { class: 'link', type: 'button', onclick: () => openRow(index),
-        text: `${index + 1}. ` + [S.plan.tracks[index].title || (S.plan.from === 'soundcloud' ? t('scTrack') : ''),
+        text: `${index + 1}. ` + [S.plan.tracks[index].title || nameless(S.plan.from),
           (S.plan.tracks[index].artists || []).join(', ')].filter(Boolean).join(' — ') })))),
     el('div', { class: 'ytm-parts' }, parts.map((part, n) => el('a', { class: 'btn ghost', target: '_blank',
       rel: 'noopener noreferrer', href: 'https://www.youtube.com/watch_videos?video_ids=' + part.join(','),
@@ -588,11 +653,11 @@ function candidateRow(index, track, candidate) {
       // YouTube refuses to play (error 153) without a referrer; only our origin is sent, never the path.
       referrerpolicy: 'strict-origin-when-cross-origin', sandbox: 'allow-scripts allow-same-origin allow-presentation' }));
   }
-  const bare = !candidate.title && S.plan.to === 'soundcloud';   // a clean transfer to SoundCloud kept only the id: no name, author, length or score
+  const bare = !candidate.title && SESSION.includes(S.plan.to);   // a clean transfer kept only the id: no name, author, length or score
   return el('li', { class: 'cand' + (chosen ? ' chosen' : ''), 'data-key': key },
     !bare && el('span', { class: 'score', title: t('scoreTitle'), text: Math.round((candidate.score || 0) * 100) + '%' }),
     el('span', { class: 'cand-text' },
-      el('b', { text: bare ? t('scTrack') : candidate.title }),
+      el('b', { text: bare ? nameless(platform) : candidate.title }),
       !bare && el('i', { text: `${candidate.artist || '—'} · ${clock(candidate.seconds || 0)}` +
         (delta ? ` (${delta > 0 ? '+' : '−'}${Math.abs(delta)} ${t('sec')})` : '') +
         (candidate.source === 'discogs' ? ` · ${t('fromDiscogs')}` : '') +
@@ -603,7 +668,7 @@ function candidateRow(index, track, candidate) {
       frameUrl && el('button', { class: 'btn ghost', type: 'button', text: S.playing.get(index) === candidate.id ? t('hide') : t('listen'),
         onclick() { S.playing.get(index) === candidate.id ? S.playing.delete(index) : S.playing.set(index, candidate.id); drawPlan(); } }),
       link && el('a', { class: 'btn ghost', href: link, target: '_blank', rel: 'noopener noreferrer',
-        text: platform === 'soundcloud' ? t('openSc') : t('open') }),
+        text: SESSION.includes(platform) ? t('openSc', { service: label(platform) }) : t('open') }),
       chosen ? el('span', { class: 'picked', text: t('chosen') })
              : el('button', { class: 'btn small', type: 'button', text: t('takeThis'), onclick: () => decide(index, true, candidate.id) })),
     slot);
@@ -639,7 +704,7 @@ function trackRow(track, index) {
   const match = (track.candidates || []).find(c => c.id === track.match_id);
   const right = status === 'none' ? el('span', { class: 'dst empty', text: t('nothingFound') })
     : status === 'skip' ? el('span', { class: 'dst empty', text: t('notTransferred') })
-    : match && !match.title && S.plan.to === 'soundcloud' ? el('span', { class: 'dst' }, el('b', { text: t('scTrack') }))
+    : match && !match.title && nameless(S.plan.to) ? el('span', { class: 'dst' }, el('b', { text: nameless(S.plan.to) }))
     : match ? el('span', { class: 'dst' }, el('b', { text: match.title }),
         el('i', { text: `${match.artist} · ${clock(match.seconds || 0)}` + (match.source === 'discogs' ? ` · ${t('fromDiscogs')}` : '') }))
     : el('span', { class: 'dst empty', text: t('noCandidate') });
@@ -649,7 +714,7 @@ function trackRow(track, index) {
     open ? S.open.delete(index) : S.open.add(index); drawPlan();
   } },
     el('span', { class: 'num', text: String(index + 1).padStart(2, '0') }),
-    el('span', { class: 'src' }, el('b', { text: track.title || (S.plan.from === 'soundcloud' ? t('scTrack') : '—') }),
+    el('span', { class: 'src' }, el('b', { text: track.title || nameless(S.plan.from) || '—' }),
       (track.title || info) && el('i', { text: info || '—' })),
     el('span', { class: 'arrow', 'aria-hidden': 'true', text: '→' }), right,
     el('span', { class: 'badge', text: t(STATUS_TEXT[status]) }));
@@ -657,11 +722,11 @@ function trackRow(track, index) {
     track.source_title && el('p', { class: 'hint', text: t('originalTitle', { title: track.source_title }) }),
     track.uploader && el('p', { class: 'hint', text: t('scUploader', { name: track.uploader }) }),
     safeLink(track.source_url) && el('p', { class: 'hint' }, el('a', { href: safeLink(track.source_url), target: '_blank',
-      rel: 'noopener noreferrer', text: t('openSc') })),
+      rel: 'noopener noreferrer', text: t('openSc', { service: label(S.plan.from) }) })),
     (track.candidates || []).length
       ? el('ul', {}, track.candidates.map(candidate => candidateRow(index, track, candidate)))
       : S.plan.to === 'files' ? notInFiles(track, index)
-      : el('p', { class: 'hint', text: S.plan.cleared && S.plan.to === 'soundcloud' ? t('scCleared') : t('searchEmpty') }),
+      : el('p', { class: 'hint', text: S.plan.cleared && SESSION.includes(S.plan.to) ? t('scCleared', keptBy()) : t('searchEmpty') }),
     el('div', { class: 'cands-foot' },
       status !== 'skip' && status !== 'none' && el('button', { class: 'btn ghost', type: 'button', text: t('dontTransfer'),
         onclick: () => decide(index, false, null) })));
@@ -685,13 +750,13 @@ function confirmApply(count, ask) {
   dialog.replaceChildren(...[   // replaceChildren would show a false child as the word "false"
     el('h2', { text: S.plan.applied ? t('addQ') : t('createQ') }),
     el('p', { text: S.plan.applied ? (S.plan.to === 'files' ? t('addBodyFiles') : t('addBody', { to: label(S.plan.to), title: S.plan.title, count }))
-      : S.plan.to === 'spotify' ? t('createBodySpotify', { title: S.plan.title, count })
+      : ['spotify', 'audius'].includes(S.plan.to) || isOwn(S.plan.to) ? t('createBodyPlain', { to: label(S.plan.to), title: S.plan.title, count })
       : S.plan.to === 'files' ? t('createBodyFiles', { title: S.plan.title, count })
       : t('createBody', { to: label(S.plan.to), title: S.plan.title, count }) }),
-    ask > 0 && !S.plan.cleared && (S.plan.from === 'soundcloud' || S.plan.to === 'soundcloud')
+    ask > 0 && !S.plan.cleared && (SESSION.includes(S.plan.from) || SESSION.includes(S.plan.to))
       // to SoundCloud the undecided lose their candidates; from SoundCloud they keep them but lose their names
-      && el('p', { class: 'hint', text: S.plan.to === 'soundcloud' ? t('scPendingLost', { count: ask })
-        : t('scPendingNames', { count: ask }) }),
+      && el('p', { class: 'hint', text: SESSION.includes(S.plan.to) ? t('scPendingLost', { count: ask, ...keptBy() })
+        : t('scPendingNames', { count: ask, ...keptBy() }) }),
     !S.plan.applied && spotifyNote(),
     el('div', { class: 'dialog-actions' },
       el('button', { class: 'btn ghost', type: 'button', text: t('cancel'), onclick: () => dialog.close() }),
@@ -712,6 +777,7 @@ function drawPlan() {
     view.replaceChildren(el('div', { class: 'plan' }, back, jobCard(job)));
     return;
   }
+  if (job && job.kind === 'file' && job.state === 'done') { view.replaceChildren(el('div', { class: 'plan' }, back, fileCard(job))); return; }
   if (!S.plan) { view.replaceChildren(el('div', { class: 'plan' }, back, el('p', { class: 'hint', text: t('loading') }))); return; }
 
   const tracks = S.plan.tracks;
@@ -735,7 +801,7 @@ function drawPlan() {
       el('h1', { text: S.plan.title || S.plan.name }),
       el('p', { class: 'route' }, service(S.plan.from), ' → ', service(S.plan.to), ` · ${songs(tracks.length)}`),
       (S.plan.from === 'soundcloud' || S.plan.to === 'soundcloud') && soundcloudMark(true),
-      S.plan.cleared && el('p', { class: 'hint', text: t('scCleared') })),
+      S.plan.cleared && el('p', { class: 'hint', text: t('scCleared', keptBy()) })),
     job && job.state === 'error' && jobCard(job),
     job && job.state === 'done' && job.kind === 'apply' && job.result && resultCard(job),
     // The three counters are the filter (Ivan kept clicking them); pressing the chosen one again shows all.
@@ -747,6 +813,7 @@ function drawPlan() {
           el('b', { text: number }), el('span', { text })))),
     // under the counters: what to do next on this screen (nothing here when tips are hidden)
     cardShown ? null : counts.ask > 0 ? ([...S.open].some(index => tracks[index] && statusOf(tracks[index]) === 'ask')
+        && !isOwn(S.plan.to)   // no player there, so no "press Listen"
         ? tip('listen', t('tipListen', { listen: t('listen') })) : tip('point_up', t('tipReview')))
       : going > 0 && !S.plan.applied && tip('jump', t('tipAllSet', { button: applyLabel() })),
     el('div', { class: 'chips' }, el('button', { class: 'chip', type: 'button', 'aria-pressed': String(S.filter === 'all'),
@@ -770,6 +837,7 @@ function drawPlan() {
 // --- Routing and polling ----------------------------------------------------------------------------
 
 async function loadPlan(name) {
+  if (S.state.job && S.state.job.kind === 'file' && S.state.job.plan === name) { drawPlan(); return; }   // there is no plan
   try { S.plan = await api('plans/' + name); }
   catch (error) { S.plan = null; if (!(S.state.job && S.state.job.plan === name)) { toast(error.message, true); location.hash = '#/'; return; } }
   drawPlan();
@@ -821,4 +889,5 @@ document.addEventListener('DOMContentLoaded', () => {
   drawTipsSwitch();
   window.addEventListener('hashchange', route);
   route();
+  setTimeout(lateUpdate, 7000);
 });

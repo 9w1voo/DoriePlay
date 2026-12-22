@@ -2,8 +2,10 @@
 
 # Dorie Play
 
-Move your playlists between **Spotify**, **YouTube** and **SoundCloud** — in any direction — and
-check every song before anything is transferred. Public **Deezer** playlists can be moved out too.
+Move your playlists between **Spotify**, **YouTube** (YouTube Music included), **SoundCloud**, **Audius** and your own
+**Navidrome** or **Jellyfin** server — in any direction — and check every song before anything is transferred. Public
+**Deezer** playlists can be moved out too. **Apple Music, TIDAL, Amazon Music, Qobuz** and the rest go through a
+[playlist file](#other-services-through-a-file).
 
 [Українською](README.uk.md)
 
@@ -16,11 +18,11 @@ and nothing is sent to anyone except the music services themselves.
 
 ![Start screen: paste a playlist link and choose where to transfer it](docs/start.png)
 
-> Not affiliated with Spotify, YouTube, Google, SoundCloud or Deezer. The screenshots show the built-in demo with an invented playlist.
+> Not affiliated with Spotify, YouTube, Google, SoundCloud, Deezer or any other service named here. The screenshots show the built-in demo with an invented playlist.
 
 ## Download
 
-[**Mac**](https://dorieplay.com/mac.html#get) (Apple silicon, macOS 11 or newer) ·
+[**Mac**](https://dorieplay.com/mac.html#get) (Apple silicon, macOS 13 or newer) ·
 [**Windows**](https://dorieplay.com/windows.html#get) (10 or 11, 64-bit)
 
 The program opens in its own window and needs no Python. It is not signed by Apple or Microsoft yet, so the first start
@@ -37,7 +39,10 @@ under Services), and the SoundCloud sign-in server. Neither keeps logs.
 | Spotify | A free developer app (Client ID). The app owner needs Spotify Premium. Only playlists you own or collaborate on can be read. |
 | YouTube | A Google Cloud project with YouTube Data API v3. About **100 searches a day**, so a long playlist going *to* YouTube takes several days (the program continues where it stopped). |
 | SoundCloud | Nothing but your SoundCloud account: you sign in the first time you use it. |
+| Audius | Nothing to read public playlists. To create playlists there: your own free API key. This part is new and has not been tried with a real key yet. |
+| Navidrome, Jellyfin | Your own server: its address, your user name and password. Any other server with the Subsonic API (Airsonic, Gonic, Funkwhale, Nextcloud Music) should work the same way. Only songs that are already on the server can be found there. |
 | Deezer | Nothing: public playlists are read without a key. Deezer is a source only, since it no longer gives out the keys needed to create playlists. |
+| Apple Music, TIDAL, Amazon Music, Qobuz and others | A [playlist file](#other-services-through-a-file). |
 
 You only need keys for the two services you transfer between. Python 3.10 or newer.
 
@@ -63,10 +68,7 @@ The page opens at `http://127.0.0.1:8765` and is reachable only from your comput
 
 1. Paste a playlist link and choose where to transfer it. No access to the source playlist (for example,
    Spotify without your own key)? Paste the songs instead, one per line as `Artist - Title`; a length at the
-   end (`3:45`) helps matching. Or open your Spotify data file: on spotify.com, Account → Privacy →
-   Download your data → Account data; Spotify emails an archive. Unzip it and choose `Playlist1.json` (your
-   playlists) or `YourLibrary.json` (liked songs) with **Open a Spotify data file**. The file is read in the
-   page and is not sent anywhere.
+   end (`3:45`) helps matching. Or press **Open a playlist file** (see below).
 2. Wait for the search. Confident matches are approved automatically.
 3. Review the songs that need a decision: listen, pick a candidate, or leave the song out.
 4. Press **Create private playlist** (for Spotify: **Create playlist**) and confirm. Spotify ignores the
@@ -74,6 +76,20 @@ The page opens at `http://127.0.0.1:8765` and is reachable only from your comput
    Spotify → ⋯ → **Make private**.
 
 The interface is available in English, Ukrainian, Dutch, Russian and Spanish.
+
+### Other services: through a file
+
+Some services give programs like this one no access, or forbid moving playlists in their rules. A file works for all of
+them. It holds only the list of songs, never the music.
+
+- **From a service:** press **Open a playlist file**. Dorie Play reads CSV, TXT, M3U, XSPF and JSPF files, the XML of
+  Apple's Music app (File → Library → Export Playlist) and Spotify's own data files (spotify.com → Account → Privacy →
+  Download your data → Account data; choose `Playlist1.json`, or `YourLibrary.json` for liked songs). The file is read on
+  your computer and is not sent anywhere.
+- **To a service:** choose **File** as the target. Dorie Play saves the playlist as a CSV file in your Downloads. A
+  transfer site such as [Tune My Music](https://www.tunemymusic.com/transfer) or
+  [Free Your Music](https://freeyourmusic.com/import-playlist-from-file) can bring it to Apple Music, TIDAL, Amazon Music
+  or Deezer. Those are separate services with their own rules, limits and prices.
 
 ### Music: play your own files
 
@@ -122,6 +138,16 @@ export SPOTIPY_CLIENT_ID='your_client_id'
 
 While the Google app is in *Testing*, Google asks you to sign in again about once a week.
 
+**Audius** (only to create playlists there)
+
+1. In the Audius settings (https://audius.co/settings) open Developer Apps and create an app.
+2. Add the redirect address `http://127.0.0.1:8894/callback`.
+3. Paste the API key, not the secret, on the start page.
+
+**Navidrome, Jellyfin**: on the start page enter the server's address, your user name and password. The password goes only
+to your server and is not saved; what stays on this computer is a sign-in for that server. A plain `http://` address works
+only inside your home network, because anyone on the way could read the sign-in.
+
 **SoundCloud** needs no key: Dorie Play's own SoundCloud app is used, and its secret stays on the sign-in server.
 
 The first time a service is used, a sign-in page opens in your browser. Sign in on the same
@@ -161,8 +187,8 @@ The base server writes no logs.
 ## Your data
 
 Keys, sign-in tokens, plans and the search cache stay in the program folder on your computer.
-**Never publish** `google-client.json`, `soundcloud-client.json`, `spotify-client.json`, any `*token*`
-file, your plans or your Spotify Client ID. The included `.gitignore` already excludes them.
+**Never publish** `google-client.json`, `soundcloud-client.json`, `spotify-client.json`, `audius-client.json`,
+`.subsonic-server.json`, `.jellyfin-server.json`, any `*token*` file, your plans or your Spotify Client ID. The included `.gitignore` already excludes them.
 See also the [privacy policy](https://dorieplay.com/privacy.html).
 
 ## Development

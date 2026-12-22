@@ -7,9 +7,6 @@
 .nav a:hover { color: var(--text); }
 .nav a[aria-current] { background: var(--orange); color: #1b1530; }
 
-/* a fourth tile beside the three services: the user's own files */
-.tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-
 .has-player .view { padding-bottom: calc(var(--bar) + 140px); }
 .has-player .apply-bar { bottom: var(--bar); }
 .has-player .toast { bottom: calc(var(--bar) + 24px); }
@@ -161,7 +158,6 @@ button.music-card { color: inherit; font: inherit; text-align: left; cursor: poi
 .band output { color: var(--text); }
 
 @media (max-width: 720px) {
-  .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .nav { order: 3; flex: 1 1 100%; }
   .nav a { flex: 1; text-align: center; }
   .song-album { display: none; }
@@ -189,5 +185,5 @@ button.music-card { color: inherit; font: inherit; text-align: left; cursor: poi
   .slider.tall { height: 140px; }
   .sheet-body { padding: 12px; }
 }
-@media (max-width: 359px) { .tiles { grid-template-columns: minmax(0, 1fr); } }
+
 @media (prefers-reduced-motion: reduce) { .moving .level i { animation: none; } .moving .level i:nth-child(2) { height: 16px; } .bars { display: none; } }

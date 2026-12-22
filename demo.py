@@ -8,7 +8,7 @@ import time
 import wave
 import zlib
 
-from platforms import files, soundcloud, spotify, youtube
+from platforms import audius, files, jellyfin, soundcloud, spotify, subsonic, youtube
 
 PLAYLIST = 'Демо: вечірній мікс'
 # title, artists, seconds, what the search finds
@@ -35,6 +35,8 @@ class Fake:
     def __init__(self, real, delay=0.25):
         self.NAME, self.LABEL, self.owns = real.NAME, real.LABEL, real.owns
         self.NEEDS_KEY = getattr(real, 'NEEDS_KEY', True)
+        self.OWN_SERVER = getattr(real, 'OWN_SERVER', False)
+        self.KEEP_ANSWERS = getattr(real, 'KEEP_ANSWERS', True)
         self.delay, self.playlists = delay, {}
 
     def playlist_key(self, url):
@@ -102,8 +104,8 @@ class Fake:
 
 
 def platforms_for_demo(delay=0.25):
-    """{name: fake} for the three real services, in the same order as platforms.PLATFORMS."""
-    return {real.NAME: Fake(real, delay) for real in (spotify, youtube, soundcloud)}
+    """{name: fake} for every real service, in the order of the page: the demo must never reach a real one."""
+    return {real.NAME: Fake(real, delay) for real in (spotify, youtube, soundcloud, audius, subsonic, jellyfin)}
 
 
 # --- The player: invented music files, so the demo has something to play ------------------------------

@@ -14,8 +14,8 @@ from urllib.parse import parse_qs, urlparse
 
 TIMEOUT = 300       # seconds a sign-in may take
 READ_TIMEOUT = 5    # seconds a connected browser may take to send its request
-LABELS = ('Spotify', 'YouTube', 'SoundCloud')
-HOSTS = frozenset({'accounts.spotify.com', 'accounts.google.com', 'secure.soundcloud.com'})
+LABELS = ('Spotify', 'YouTube', 'SoundCloud', 'Audius')
+HOSTS = frozenset({'accounts.spotify.com', 'accounts.google.com', 'secure.soundcloud.com', 'api.audius.co'})
 _LINE = re.compile(r'Sign in to (\w+) in your browser: (\S+)')
 
 

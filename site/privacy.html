@@ -15,7 +15,7 @@
     </header>
 
     <h1>Privacy policy</h1>
-    <p>Last updated: 20 December 2026.</p>
+    <p>Last updated: 22 December 2026.</p>
 
     <h2>In short</h2>
     <p>Dorie Play is a program that runs on your own computer. It talks to the services you choose directly from your computer. Two small Dorie Play servers help: the song base and the SoundCloud sign-in server. Neither keeps logs or stores anything about you, and the developer keeps no data about you, your playlists or how you use the program. There are no accounts, no analytics and no ads.</p>
@@ -23,19 +23,23 @@
     <h2>What the program keeps on your computer</h2>
     <p>Everything below stays on your computer, in the program’s data folder unless the line says otherwise. That is the program folder when you run Dorie Play from its source code; for the installed program it is <code>~/Library/Application Support/Dorie Play</code> on the Mac and <code>%APPDATA%\Dorie Play</code> on Windows. It stays there when you remove the program, until you delete it.</p>
     <ul>
-      <li><b>Your API keys</b> for the services you connect: <code>spotify-client.json</code>, <code>google-client.json</code>. Keys saved through the program's set-up page are readable only by
+      <li><b>Your API keys</b> for the services you connect: <code>spotify-client.json</code>, <code>google-client.json</code>, <code>audius-client.json</code>. Keys saved through the program's set-up page are readable only by
         your user account; a key file you put there yourself keeps the permissions you gave it.</li>
       <li><b>Sign-ins</b> (access tokens) given by the services after you sign in: <code>.spotify-token</code>,
-        <code>.youtube-token.json</code>, <code>.soundcloud-token.json</code>. When you save a new key for a
+        <code>.youtube-token.json</code>, <code>.soundcloud-token.json</code>, <code>.audius-token.json</code>. When you save a new key for a
         service, its old sign-in is deleted.</li>
-      <li><b>Plans</b> that involve SoundCloud lose the SoundCloud song details (titles, artists, uploader names and links) once the transfer has finished without skipped songs, or, for the plans on the start page, when you sign out of SoundCloud in the program.</li>
+      <li>If you connect your own music server: its address, your user name and a sign-in for it, in <code>.subsonic-server.json</code> (Navidrome and
+        similar servers) or <code>.jellyfin-server.json</code>, readable only by your user account. The password itself is not saved.</li>
+      <li>Playlists you save as a file: a CSV file with the songs, in your Downloads folder. A playlist file you open is read on your computer and is
+        not sent anywhere.</li>
+      <li><b>Plans</b> that involve SoundCloud or Audius lose that service’s song details (titles, artists, uploader names and links) once the transfer has finished without skipped songs, or, for the plans on the start page, when you sign out of the service in the program.</li>
       <li><b>Plans</b> in the <code>plans</code> folder: the name of a playlist, its songs (title, artists, length,
         service ids), the candidates found for each song (title, artist or channel, length, link) and your decisions.
         They stay until you delete them.</li>
       <li><b>Search answers</b> in <code>.search-cache.json</code>, so that the same songs are not searched twice.
         Answers older than 30 days are not used again and are removed the next time the program searches.</li>
       <li>If you use Music: the folders you chose, your own playlists, and a list of the songs in those folders
-        (title, artist, album, length and where the file is). Your music files are only read, and never sent anywhere.</li>
+        (title, artist, album, length and where the file is). Your music files are never changed or sent anywhere; when you ask for it, copies are written to your MP3 player.</li>
       <li>If you use Music: how many times each song was played, and up to 200 of the latest songs with the artist, album or playlist
         they were started from (<code>music-history.json</code>), so that its Home page can show them. They are never sent anywhere; “Clear the listening history” on that page deletes them.</li>
       <li>In your browser, the page remembers only your chosen language and look (light or dark), whether you hid the tips, that it has greeted you once, and for Music the volume, the equalizer, the queue and today’s mixes. The program’s own window keeps the same, plus the cookies a player sets when you press “Listen”, in its own web storage: the <code>webview</code> folder in the data folder on Windows, the system’s web storage for the program on the Mac (<code>~/Library/WebKit</code>).</li>
@@ -43,7 +47,7 @@
     </ul>
 
     <h2>What is sent, and to whom</h2>
-    <p>Dorie Play connects directly from your computer to the services you choose — Spotify, YouTube (Google) and SoundCloud — and only when you start an action. Spotify and YouTube use your own keys. SoundCloud uses Dorie Play’s own SoundCloud app, so you only sign in. A public Deezer playlist you paste is read from Deezer without a key or sign-in:</p>
+    <p>Dorie Play connects directly from your computer to the services you choose — Spotify, YouTube (Google), SoundCloud, Audius and your own music server — and only when you start an action. Spotify and YouTube use your own keys, and so does creating playlists on Audius; public Audius playlists are read and songs are searched there without a key. Your user name and password for your own server go to that server only. SoundCloud uses Dorie Play’s own SoundCloud app, so you only sign in. A public Deezer playlist you paste is read from Deezer without a key or sign-in:</p>
     <ul>
       <li>reading the playlist you paste;</li>
       <li>searching for each song on the service you transfer to;</li>
@@ -59,18 +63,19 @@
         length of the song that is playing, sent to lrclib.net, an independent open lyrics database. The lyrics are kept
         only until you close the program;</li>
       <li>creating a playlist and adding the songs you approved, when you confirm the transfer. On YouTube and
-        SoundCloud the playlist is private. Spotify makes playlists created by apps public: anyone with the link
+        SoundCloud the playlist is private, and Audius is asked to make it private. Spotify makes playlists created by apps public: anyone with the link
         can open it, and it shows your Spotify profile name. You can make it private in the Spotify app.</li>
     </ul>
     <p>Nothing is sold or shared with anyone else. Each service handles what it receives under its own policy:
       <a href="https://policies.google.com/privacy">Google Privacy Policy</a>,
       <a href="https://www.spotify.com/legal/privacy-policy/">Spotify Privacy Policy</a>,
       <a href="https://soundcloud.com/pages/privacy">SoundCloud Privacy Policy</a>,
+      <a href="https://audius.co/legal/privacy-policy">Audius Privacy Policy</a>,
       <a href="https://www.deezer.com/legal/personal-datas">Deezer Privacy Policy</a>.</p>
 
     <h2>Players</h2>
     <p>When you press “Listen” next to a candidate, the page loads that service's own player (YouTube through
-      youtube-nocookie.com, Spotify or SoundCloud). Until you press it, no player is loaded.
+      youtube-nocookie.com, Spotify, SoundCloud or Audius). Until you press it, no player is loaded.
       A player is run by the service and follows its policy.</p>
 
     <h2>YouTube API Services</h2>
@@ -83,6 +88,7 @@
     <h2>Removing your data</h2>
     <ul>
       <li>SoundCloud: press Sign out next to SoundCloud on the start page. It removes Dorie Play’s access to your SoundCloud account, deletes the sign-in on this computer and removes SoundCloud song details from the plans on the start page. If SoundCloud cannot be reached, the program says so; then remove Dorie Play under Connected apps in your SoundCloud settings. Plan files you saved elsewhere with the command line keep their details until you delete them.</li>
+      <li>Audius and your own server: press Sign out next to it on the start page. It ends the access where the service allows that, deletes the sign-in on this computer and, for Audius, removes the song details from the plans on the start page.</li>
       <li>Delete the files and the <code>plans</code> folder listed above from the data folder, or delete the whole folder.</li>
       <li>What the page remembers in your browser goes when you clear the browser's data for 127.0.0.1.</li>
       <li>Remove the program's access to your accounts: for Google on the page linked above, for Spotify and
@@ -95,7 +101,7 @@
     <h2>Contact</h2>
     <p>Questions about this policy or your data: <a href="mailto:Ivan_Volcheliuk@dorieplay.com">Ivan_Volcheliuk@dorieplay.com</a></p>
 
-    <footer>Dorie Play is source-available under the PolyForm Noncommercial License 1.0.0. Not affiliated with Spotify, YouTube, Google, SoundCloud or Deezer.</footer>
+    <footer>Dorie Play is source-available under the PolyForm Noncommercial License 1.0.0. Not affiliated with Spotify, YouTube, Google, SoundCloud, Deezer, Audius or any other service named here.</footer>
   </div>
 </body>
 </html>

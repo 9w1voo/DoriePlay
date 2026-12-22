@@ -372,7 +372,7 @@ class YouTubeSignIn(PlatformCase):
 
     def setUp(self):
         super().setUp()
-        self.options, self.opened, self.times_out = [], [], False
+        self.options, self.opened, self.times_out, self.refused = [], [], False, None
         test = self
 
         class InstalledAppFlow:
@@ -388,13 +388,16 @@ class YouTubeSignIn(PlatformCase):
                 self.authorization_url()
                 if test.times_out:
                     raise WSGITimeoutError('Timed out waiting for response from authorization server')
+                if test.refused:
+                    raise test.refused
                 return types.SimpleNamespace(to_json=lambda: '{"token": "t"}')
 
-        names = ('google_auth_oauthlib.flow', 'google.oauth2.credentials', 'google.auth.transport.requests',
+        names = ('oauthlib.oauth2', 'google_auth_oauthlib.flow', 'google.oauth2.credentials', 'google.auth.transport.requests',
                  'google.auth.exceptions', 'googleapiclient.discovery')
         modules = {name: types.ModuleType(name) for name in names}
         modules['google_auth_oauthlib.flow'].InstalledAppFlow = InstalledAppFlow
         modules['google_auth_oauthlib.flow'].WSGITimeoutError = WSGITimeoutError
+        modules['oauthlib.oauth2'].OAuth2Error = type('OAuth2Error', (Exception,), {'error': 'access_denied'})
         modules['google.oauth2.credentials'].Credentials = object
         modules['google.auth.transport.requests'].Request = object
         modules['google.auth.exceptions'].RefreshError = type('RefreshError', (Exception,), {})
@@ -418,6 +421,12 @@ class YouTubeSignIn(PlatformCase):
     def test_an_unfinished_sign_in_ends_with_a_plain_message(self):
         self.times_out = True
         with self.assertRaisesRegex(PermissionError, 'not finished'):
+            youtube.client()
+        self.assertFalse(youtube.TOKEN_FILE.exists())
+
+    def test_a_refused_sign_in_names_the_service(self):
+        self.refused = sys.modules['oauthlib.oauth2'].OAuth2Error('(access_denied) ')
+        with self.assertRaisesRegex(PermissionError, '^YouTube sign-in failed: access_denied$'):
             youtube.client()
         self.assertFalse(youtube.TOKEN_FILE.exists())
 

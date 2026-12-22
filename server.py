@@ -13,6 +13,7 @@ import os
 import re
 import secrets
 import shutil
+import subprocess
 import sys
 import tempfile
 import threading
@@ -21,13 +22,16 @@ import types
 from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from urllib.parse import unquote
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import dorieplay
 import library
+import mp3player
 import musicapi
 import paths
 import platforms
+import songfile
 import version
 from platforms import signin, youtube
 
@@ -45,11 +49,14 @@ STATIC = {'/': ('index.html', 'text/html'), '/app.css': ('app.css', 'text/css'),
           **{f'/flag-{code}.svg': (f'flag-{code}.svg', 'image/svg+xml') for code in ('en', 'uk', 'nl', 'ru', 'es')}}
 PLAN_NAME = re.compile(r'[A-Za-z0-9_-]{1,60}')
 YOUTUBE_SEARCHES_PER_DAY = 100
+LIST_LIMIT = 400_000         # characters of a pasted list or an opened playlist file: about 6,000 songs
+FILE_LIMIT = 64 * 1024**2    # a music library exported as XML can be tens of MB
+FILE_JOB = 'playlist-file'   # the page's address while a playlist is being saved as a file; there is no plan
 # Any web page can send requests to 127.0.0.1, and this server can change the user's playlists:
 # every API call needs the token that only our own page receives, and the Host must be ours.
 SECURITY_HEADERS = {
     'Content-Security-Policy': "default-src 'self'; frame-src https://www.youtube-nocookie.com "
-                               "https://open.spotify.com https://w.soundcloud.com; object-src 'none'; "
+                               "https://open.spotify.com https://w.soundcloud.com https://audius.co; object-src 'none'; "
                                "base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
     'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'Cache-Control': 'no-store'}
 
@@ -66,6 +73,10 @@ def key_file(name, value, redirect):
         if not re.fullmatch(r'[0-9a-fA-F]{32}', value):
             raise ApiError(400, 'A Spotify Client ID is 32 characters: digits and the letters a to f.')
         return {'client_id': value.lower()}
+    if name == 'audius':   # the shape is not documented, so only what surely is no key is refused
+        if not re.fullmatch(r'[\w-]{16,200}', value):
+            raise ApiError(400, 'An Audius API key is one word of letters and digits.')
+        return {'client_id': value}
     try:
         data = json.loads(value)
     except ValueError:
@@ -77,6 +88,19 @@ def key_file(name, value, redirect):
             raise ApiError(400, 'Paste the whole JSON file of a Google OAuth client of the "Desktop app" type.')
         return {'installed': installed}
     raise ApiError(404, 'There is no such service.')
+
+
+def save_new(folder, name, data):
+    """Write <name>.csv, or "<name> (2).csv" when there is one already; never over an existing file."""
+    for number in range(1, 1000):
+        path = folder / (f'{name}.csv' if number == 1 else f'{name} ({number}).csv')
+        try:
+            with open(path, 'xb') as file:
+                file.write(data)
+            return path
+        except FileExistsError:
+            continue
+    raise OSError('There are too many files with this name in Downloads.')
 
 
 class JobOutput:
@@ -187,12 +211,47 @@ class App:
     def connection(self, platform):
         """Whether the key and a saved sign-in are in place; a guess from files, nothing is contacted."""
         no_key = not getattr(platform, 'NEEDS_KEY', True)   # SoundCloud runs on Dorie Play's own app
+        own = getattr(platform, 'OWN_SERVER', False)
+        # playlists the page can offer to choose from: the player's, a connected server's
+        lists = hasattr(platform, 'my_playlists') and (platform is not platforms.files or bool(platform.my_playlists()))
         if self.demo:
-            return {'key': True, 'no_key': no_key, 'signed_in': True}
-        key = True if no_key else bool(platform.client_id() if platform.NAME == 'spotify'
-                                       else platform.CLIENT_FILE.exists())
+            return {'key': True, 'no_key': no_key, 'signed_in': True, 'own': own, 'lists': lists}
+        if own:
+            saved = platform.saved()
+            return {'key': bool(saved), 'no_key': False, 'signed_in': bool(saved), 'own': True, 'lists': bool(saved),
+                    'address': saved['address'] if saved else '', 'user': saved['user'] if saved else ''}
+        key = True if no_key else bool(platform.client_id() if hasattr(platform, 'client_id') else platform.CLIENT_FILE.exists())
         token = getattr(platform, 'TOKEN_FILE', None)   # the user's own files have no sign-in
-        return {'key': key, 'no_key': no_key, 'signed_in': token is None or token.exists()}
+        return {'key': key, 'no_key': no_key, 'signed_in': token is None or token.exists(), 'own': False, 'lists': lists}
+
+    def connect(self, name, body):
+        """Sign in to the user's own music server. The password goes to that server only and is not saved."""
+        module = platforms.PLATFORMS.get(name)
+        if not getattr(module, 'OWN_SERVER', False):
+            raise ApiError(404, 'There is no such service.')
+        if self.demo:
+            raise ApiError(400, 'The demo connects to nothing.')
+        if self.busy():
+            raise ApiError(409, 'Wait until the running task is finished.')
+        try:   # without the lock: a server that is off answers only after half a minute
+            found = module.connect(body.get('address'), body.get('user'), body.get('password'))
+        except (ValueError, PermissionError, RuntimeError) as error:
+            raise ApiError(400, str(error)) from error
+        with self.lock:
+            if self.busy():   # started in the meantime: it must not go on with another server
+                raise ApiError(409, 'Wait until the running task is finished.')
+            module.remember(found)
+            return {'saved': True, **self.connection(module)}
+
+    def playlists(self, name):
+        """The user's playlists of one service, for the page's list to choose from."""
+        module = platforms.PLATFORMS.get(name)
+        if not hasattr(module, 'my_playlists'):
+            raise ApiError(404, 'There is no such service.')
+        try:
+            return {'playlists': module.my_playlists()}
+        except (ValueError, PermissionError, RuntimeError) as error:
+            raise ApiError(400, str(error)) from error
 
     def save_key(self, name, value, replace=False):
         """The set-up page: check that a pasted key has the right shape and save it in the data folder,
@@ -203,7 +262,7 @@ class App:
             raise ApiError(404, 'SoundCloud needs no key.')
         if self.demo:
             raise ApiError(400, 'The demo does not save keys.')
-        if name not in ('spotify', 'youtube'):
+        if name not in ('spotify', 'youtube', 'audius'):
             raise ApiError(404, 'There is no such service.')
         if name == 'spotify' and os.environ.get('SPOTIPY_CLIENT_ID'):
             raise ApiError(409, 'SPOTIPY_CLIENT_ID is set where the program was started (for example in '
@@ -227,25 +286,25 @@ class App:
             return {'saved': True, **self.connection(module)}
 
     def sign_out(self, name):
-        """Sign out of SoundCloud: revoke the sign-in, forget it here, and strip SoundCloud data from the
-        saved plans and the search cache, so that Dorie Play keeps none of it."""
-        if name != 'soundcloud':
-            raise ApiError(404, 'There is no such service.')
-        if self.demo:
+        """Sign out of a service that can end the access (revoked: it confirmed) and forget the sign-in here. The data of
+        SoundCloud and Audius also leaves the saved plans and the search cache, so that Dorie Play keeps none of it."""
+        module = platforms.PLATFORMS.get(name)
+        if self.demo and module:
             raise ApiError(400, 'The demo has nothing to sign out of.')
-        module = platforms.get('soundcloud')
+        if not hasattr(module, 'disconnect'):
+            raise ApiError(404, 'There is no such service.')
         with self.lock:
             if self.busy():
                 raise ApiError(409, 'Wait until the running task is finished.')
             revoked = module.disconnect()
-            for path in self.plans.glob('*.json'):
+            for path in self.plans.glob('*.json') if name in dorieplay.SESSION_ONLY else ():
                 with contextlib.suppress(Exception):   # a broken file must not stop the sign-out
                     plan = dorieplay.load(path)
-                    if (isinstance(plan, dict) and 'soundcloud' in (plan.get('from'), plan.get('to'))
+                    if (isinstance(plan, dict) and name in (plan.get('from'), plan.get('to'))
                             and not plan.get('soundcloud_cleared')):
-                        dorieplay.save(path, dorieplay.clear_soundcloud(plan))
+                        dorieplay.save(path, dorieplay.clear_details(plan))
             with contextlib.suppress(OSError, ValueError):   # the sign-in is already gone: still answer
-                dorieplay.read_cache()   # drops the SoundCloud answers and writes the file back
+                dorieplay.read_cache()   # drops the answers that may not be kept and writes the file back
             return {'signed_out': True, 'revoked': revoked, **self.connection(module)}
 
     def youtube_searches_left(self):
@@ -269,16 +328,60 @@ class App:
         with self.lock:
             return {**self.summary(name, plan := self.load(name)), 'tracks': plan['tracks']}
 
-    def start_plan(self, url, to=None):
-        """Search a playlist. Continues an unfinished plan of the same playlist, or opens the finished one."""
+    @staticmethod
+    def link(url):
+        """(link or list, its service) from what was pasted."""
         url = (url or '').strip() if isinstance(url, str) else ''
-        if '\n' in url and len(url) > 100_000:   # a list of songs: ~1,500 lines
-            raise ApiError(400, 'The list is too long: at most 100,000 characters (about 1,500 songs). '
-                                'Split it into parts.')
+        if '\n' in url and len(url) > LIST_LIMIT:
+            raise ApiError(400, f'The list is too long: at most {LIST_LIMIT:,} characters (about 6,000 songs). Split it into parts.')
         if not url or ('\n' not in url and len(url) > 500):
             raise ApiError(400, 'Paste a playlist link or a list of songs.')
         try:
-            source = platforms.detect(url)
+            return url, platforms.detect(url)
+        except ValueError as error:
+            raise ApiError(400, str(error)) from error
+
+    def start_file(self, url):
+        """Read a playlist and save it as a CSV file in the user's Downloads: the way to services that let no program in."""
+        url, source = self.link(url)
+        with self.lock:
+            if self.busy():
+                raise ApiError(409, 'Another task is still running.')
+
+            def work(job):
+                name, tracks = source.read_playlist(url)
+                if not tracks:
+                    raise ValueError('The playlist has no songs that can be transferred.')
+                data = songfile.to_csv(name, tracks).encode()
+                # The demo writes to its scratch folder. A Mac may refuse Downloads: then the data folder.
+                for folder in [self.plans.parent] if self.demo else [Path.home() / 'Downloads', paths.data_folder()]:
+                    try:
+                        path = save_new(folder, mp3player.safe_name(name), data)
+                        break
+                    except OSError as error:
+                        failed = error
+                else:
+                    raise failed
+                lines = [songfile.text.line({**track, 'isrc': ''}) for track in tracks]
+                job['result'] = {'path': str(path), 'songs': len(tracks), 'text': '\n'.join(filter(None, lines))}
+            return self.run('file', FILE_JOB, work)
+
+    def show_file(self):
+        """Open the folder with the file just saved. The page sends no path: only our own file can be shown."""
+        job = self.job
+        path = Path(job['result']['path']) if job and job['kind'] == 'file' and job['result'] else None
+        if not path or not path.exists():
+            raise ApiError(404, 'The file is not there any more.')
+        command = {'darwin': ['open', '-R', str(path)], 'win32': f'explorer /select,"{path}"'}.get(
+            sys.platform, ['xdg-open', str(path.parent)])
+        with contextlib.suppress(OSError):
+            subprocess.Popen(command, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        return {}
+
+    def start_plan(self, url, to=None):
+        """Search a playlist. Continues an unfinished plan of the same playlist, or opens the finished one."""
+        url, source = self.link(url)
+        try:
             target = platforms.get(to) if to else next(p for p in platforms.PLATFORMS.values() if p is not source)
         except ValueError as error:
             raise ApiError(400, str(error)) from error
@@ -446,9 +549,18 @@ def make_handler(app, port):
                 if not secrets.compare_digest(self.headers.get('X-Dorie-Token') or '', app.token):
                     raise ApiError(403, 'Reload the page.')
                 body = {}
+                if method == 'POST' and path == '/api/songfile':   # the file itself, not JSON
+                    length = int(self.headers.get('Content-Length') or 0)
+                    if not 0 <= length <= FILE_LIMIT:
+                        raise ApiError(413, 'This file is too large.')
+                    name = unquote(re.sub(r'^name=', '', query))[:200]
+                    try:
+                        return self.reply(200, {'lists': songfile.read(name, self.rfile.read(length))})
+                    except ValueError as error:
+                        raise ApiError(400, str(error)) from error
                 if method == 'POST':
                     length = int(self.headers.get('Content-Length') or 0)
-                    if length > 262144:   # a pasted list of songs: 100,000 characters, Cyrillic = 2 bytes each
+                    if length > 3 * LIST_LIMIT:   # Cyrillic letters are 2 bytes each, line ends are escaped
                         raise ApiError(413, 'Request is too large.')
                     try:
                         body = json.loads(self.rfile.read(length) or b'{}')
@@ -472,6 +584,14 @@ def make_handler(app, port):
                     return self.reply(200, app.start_apply(parts[1]))
                 if method == 'POST' and len(parts) == 3 and parts[0] == 'plans' and parts[2] == 'check':
                     return self.reply(200, app.start_check(parts[1]))
+                if (method, parts) == ('POST', ['file']):
+                    return self.reply(200, app.start_file(body.get('url')))
+                if (method, parts) == ('POST', ['file', 'show']):
+                    return self.reply(200, app.show_file())
+                if method == 'GET' and len(parts) == 2 and parts[0] == 'playlists':
+                    return self.reply(200, app.playlists(parts[1]))
+                if method == 'POST' and len(parts) == 2 and parts[0] == 'connect':
+                    return self.reply(200, app.connect(parts[1], body))
                 if (method, parts) == ('POST', ['demo']):
                     return self.reply(200, app.start_demo())
                 if method == 'POST' and len(parts) == 3 and parts[0] == 'plans' and parts[2] == 'again':
